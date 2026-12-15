@@ -32,7 +32,6 @@ const ROAD_HALF := 7.0
 const ROAD_EDGE := 7.8
 const EDGE := 7.0
 const SCENERY_OFF := 3.0
-const LEVEL_LEN := 1300.0
 const BASE_SPEED := 26.0
 const CURVE := 1.0
 const CAM_BACK := 9.0
@@ -484,7 +483,7 @@ func _start_vars() -> void:
 
 func _gen_level() -> void:
 	var d := 70.0
-	while d < LEVEL_LEN - 60.0:
+	while d < level_len - 60.0:
 		var li := randi() % 3
 		var lane: float = LANES[li]
 		var other: float = LANES[(li + 1 + randi() % 2) % 3]
@@ -561,6 +560,7 @@ func _hit(o: Dictionary) -> void:
 				shake = 0.5
 				squash = 1.0
 				safe_t = 0.8
+				_hurt(0.9)
 				_play_snd("bump")
 				_say("Ops!")
 		"turbo":
@@ -601,6 +601,7 @@ func _rivals(dt: float) -> void:
 			speed *= 0.55
 			squash = 1.0
 			safe_t = 1.0
+			_hurt(1.0)
 			shake = 0.5
 			lat += 1.2 if lat > r.lat else -1.2
 			_play_snd("bump")
@@ -721,6 +722,7 @@ const NITIDEZ_TOTAL := true        # true = desenha na resolucao real da TV (sem
 const SUAVIZAR_FXAA := false       # anti-serrilhado FXAA (bordas lisas); custa um pouco de desempenho: teste na TV box
 const SUAVIZAR := false            # anti-serrilhado MSAA 4x: teste na TV box; se a imagem falhar, deixe false
 const MOSTRAR_DICA_BOTAO := false   # true = escreve "BOTAO = ..." na tela durante o jogo
+const TEMPO_FASE := 50.0          # segundos de cada fase (relogio da tela); a pista e montada para durar esse tempo
 const MUSICA := true
 const VOLUME_MUSICA := -7.0        # volume da trilha em dB (0 = maximo)
 const CEU_SIMPLES := false         # true = ceu de cor unica (ainda mais leve)
@@ -769,6 +771,25 @@ class Logo extends Control:
 			var a: float = -PI / 2.0 + k * PI / 5.0
 			pts.append(c + Vector2(cos(a), sin(a)) * (r * 0.5 if k % 2 == 0 else r * 0.22))
 		draw_colored_polygon(pts, Color("ffd21f"), PoolVector2Array(), null, null, true)
+
+
+# cronometro do HUD: a fatia vai esvaziando junto com o tempo da fase
+class ClockIcon extends Control:
+	var frac := 1.0
+	var col := Color.white
+	func _draw() -> void:
+		var c := rect_size * 0.5
+		var r: float = min(c.x, c.y) - 3.0
+		draw_rect(Rect2(c.x - 5.0, c.y - r - 5.0, 10.0, 7.0), col)
+		draw_circle(c, r, col)
+		draw_circle(c, r - 4.0, Color(0.08, 0.1, 0.2))
+		if frac > 0.02:
+			var pts := PoolVector2Array([c])
+			var n := int(max(3.0, 28.0 * frac))
+			for k in n + 1:
+				var a: float = -PI * 0.5 - TAU * frac * k / n
+				pts.append(c + Vector2(cos(a), sin(a)) * (r - 7.0))
+			draw_colored_polygon(pts, col)
 
 
 class CoinIcon extends Control:
@@ -1033,6 +1054,17 @@ var hint_box: Control
 var nav_t := 0.0
 var nav_dir := 0
 var hud_p2: Panel
+var hud_p3: Panel
+var hud_clk: ClockIcon
+var time_lbl: Label
+var time_w := 80.0
+var level_len := 1300.0   # comprimento da fase, calculado a partir de TEMPO_FASE
+var time_left := 0.0      # relogio da fase
+var end_gap := 0.0        # quanto faltava para a chegada quando a fase acabou
+var pace := 1.0           # ajuste fino do ritmo para a chegada casar com o relogio
+var hurt_t := 0.0         # "susto" da batida: veiculo meio transparente
+var ghost_on := false
+var ghost_mat: ShaderMaterial
 var theme_stars := []
 var color_btns := []
 
@@ -1424,7 +1456,15 @@ void fragment() {
 """
 	gmat = ShaderMaterial.new()
 	gmat.shader = gs
+	# a mesma pintura, meio transparente e clareada: usada so no "susto" da batida
+	var hs := Shader.new()
+	hs.code = gs.code.replace("specular_disabled;", "specular_disabled, blend_mix, depth_draw_always;") \
+			.replace("varying vec2 muv;", "uniform float alpha = 0.5;\nvarying vec2 muv;") \
+			.replace("ALBEDO = COLOR.rgb;", "ALBEDO = mix(COLOR.rgb, vec3(1.0), 0.3);\n\tALPHA = alpha;")
+	ghost_mat = ShaderMaterial.new()
+	ghost_mat.shader = hs
 	gmat.set_shader_param("reflexo", _file_tex("res://tex_reflexo.png", Texture.FLAG_FILTER, "matcap", 48))
+	ghost_mat.set_shader_param("reflexo", gmat.get_shader_param("reflexo"))
 	var sprite_flags := Texture.FLAG_MIPMAPS | Texture.FLAG_FILTER
 	glow_mat = _sprite_mat(_make_tex(32, "glow", sprite_flags))
 	star_mat = _sprite_mat(_make_tex(64, "star", sprite_flags))
@@ -2070,7 +2110,7 @@ func _build_world(i: int) -> void:
 	var small: Array = th.small
 	var big: Array = th.big
 	var d := -40.0
-	while d < LEVEL_LEN + 180.0:
+	while d < level_len + 180.0:
 		for side in [-1.0, 1.0]:
 			var reach := 12.0 if (th.water and side < 0.0) else 24.0
 			_item(small[randi() % small.size()], d + randf() * 8.0, side * (EDGE + SCENERY_OFF + randf() * reach), randf() * TAU)
@@ -2078,7 +2118,7 @@ func _build_world(i: int) -> void:
 	# monumentos grandes, colinas e nuvens ao fundo
 	d = 70.0
 	var side2 := 1.0
-	while d < LEVEL_LEN + 200.0:
+	while d < level_len + 200.0:
 		if th.water and side2 < 0.0:
 			_item("boat", d, -(EDGE + 45.0 + randf() * 40.0), randf() * TAU)
 		else:
@@ -2086,7 +2126,7 @@ func _build_world(i: int) -> void:
 		side2 = -side2
 		d += 150.0
 	d = 0.0
-	while d < LEVEL_LEN + 250.0:
+	while d < level_len + 250.0:
 		_item("hill", d + randf() * 30.0, 105.0 + randf() * 50.0, randf() * TAU)
 		if not th.water:
 			_item("hill", d + randf() * 30.0, -105.0 - randf() * 50.0, randf() * TAU)
@@ -2096,7 +2136,7 @@ func _build_world(i: int) -> void:
 	# macicos de fundo (mata, predios, dunas...): baratos, enchem o cenario
 	if th.has("mass"):
 		d = -30.0
-		while d < LEVEL_LEN + 220.0:
+		while d < level_len + 220.0:
 			for side in [-1.0, 1.0]:
 				if not (th.water and side < 0.0):
 					_item(th.mass, d + randf() * 9.0, side * (EDGE + SCENERY_OFF + th.get("massoff", 36.0) + randf() * 46.0), randf() * TAU)
@@ -2105,7 +2145,7 @@ func _build_world(i: int) -> void:
 	var mid: Array = th.mid
 	var nm := 0
 	d = 16.0
-	while d < LEVEL_LEN + 150.0:
+	while d < level_len + 150.0:
 		for side in [-1.0, 1.0]:
 			if th.water and side < 0.0:
 				var sea: Array = th.sea
@@ -2116,8 +2156,8 @@ func _build_world(i: int) -> void:
 		nm += 1
 		d += 30.0
 	# torcida na beira da pista
-	d = 26.0 if not th.has("nocrowd") else LEVEL_LEN + 99.0
-	while d < LEVEL_LEN + 40.0:
+	d = 26.0 if not th.has("nocrowd") else level_len + 99.0
+	while d < level_len + 40.0:
 		var sd3 := -1.0 if randf() < 0.5 else 1.0
 		_item("crowd", d, sd3 * (ROAD_EDGE + 3.6), _yaw(d) + (-PI * 0.5 if sd3 < 0.0 else PI * 0.5))
 		d += 40.0 + randf() * 25.0
@@ -2125,23 +2165,23 @@ func _build_world(i: int) -> void:
 		var bk: Array = th.bank
 		var nb := 0
 		d = 34.0
-		while d < LEVEL_LEN + 60.0:
+		while d < level_len + 60.0:
 			var sb := -1.0 if nb % 2 == 0 else 1.0
 			_item(bk[nb % bk.size()], d + randf() * 8.0, sb * (ROAD_EDGE + 0.5), _yaw(d) + (-PI * 0.5 if sb < 0.0 else PI * 0.5))
 			nb += 1
 			d += 21.0
 	if not ROAD and th.get("ships", true):      # barcos navegando no rio
 		d = 130.0
-		while d < LEVEL_LEN - 120.0:
+		while d < level_len - 120.0:
 			_item("ship", d, rand_range(-1.5, 1.5), _yaw(d))
 			d += 150.0 + randf() * 60.0
 	if th.has("peak"):
-		_item(th.peak, LEVEL_LEN * 0.35, 170.0, 0.0)
-		_item(th.peak, LEVEL_LEN * 0.8, -180.0, 0.0)
+		_item(th.peak, level_len * 0.35, 170.0, 0.0)
+		_item(th.peak, level_len * 0.8, -180.0, 0.0)
 	# bandeirolas e baloes na beira da pista (balancam com o vento)
 	d = 12.0
 	var n_dec := 0
-	while d < LEVEL_LEN + 60.0:
+	while d < level_len + 60.0:
 		var sd := -1.0 if n_dec % 2 == 0 else 1.0
 		_item("balloons" if n_dec % 4 == 3 else "flag", d, sd * (ROAD_EDGE + 1.7), _yaw(d))
 		n_dec += 1
@@ -2149,11 +2189,11 @@ func _build_world(i: int) -> void:
 	# portais por cima da pista
 	if th.gate != "":
 		d = 180.0
-		while d < LEVEL_LEN - 60.0:
+		while d < level_len - 60.0:
 			_item(th.gate, d, 0.0, _yaw(d))
 			d += 260.0
 	if ROAD:
-		_item("finish", LEVEL_LEN, 0.0, _yaw(LEVEL_LEN))
+		_item("finish", level_len, 0.0, _yaw(level_len))
 	_gen_level()
 
 	# funde tudo em blocos de 100 m (cada bloco = 1 draw call)
@@ -2162,7 +2202,7 @@ func _build_world(i: int) -> void:
 	var w1: Array = th.get("wcol", [Color(0.1, 0.55, 0.85), Color(0.13, 0.6, 0.9)])
 	var ocean: bool = th.get("ocean", false)
 	var c0 := -100.0
-	while c0 < LEVEL_LEN + 300.0:
+	while c0 < level_len + 300.0:
 		var c1 := c0 + BLOCO
 		_begin()
 		_hq = 1 if CENARIO_CAPRICHADO else 0
@@ -3301,6 +3341,13 @@ func _make_ui() -> void:
 	coin_lbl = _label(hud, "0", 44, [gold, Color(0.45, 1.0, 1.0), gold, Color(1.0, 0.92, 0.94)][COIN_KIND])
 	coin_lbl.rect_position = Vector2(162, 20)
 	info_lbl = _label(hud, "", [40, 32, 36, 30][UI_LAYOUT])
+	hud_p3 = _panel(hud, Color(navy.r, navy.g, navy.b, 0.5), 34)
+	hud_clk = ClockIcon.new()
+	hud_clk.rect_size = Vector2(48, 48)
+	hud_clk.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	hud.add_child(hud_clk)
+	time_lbl = _label(hud, "0:00", [42, 36, 40, 36][UI_LAYOUT])
+	time_w = time_lbl.get_minimum_size().x
 	msg_lbl = _label(hud, "", 96, Color(1.0, 0.95, 0.3))
 	hint2_lbl = _label(hud, ACTION_HINT, 28, Color(1.0, 1.0, 1.0, 0.9))
 	hint2_lbl.visible = MOSTRAR_DICA_BOTAO
@@ -3733,28 +3780,34 @@ func _layout() -> void:
 	var iw: float = info_lbl.rect_size.x + 48.0
 	var p1 := Vector2(92, 14)
 	var p2 := Vector2(vs.x - iw - 16.0, 14)
+	var tw: float = time_w + 84.0
+	var p3 := Vector2()
 	var hint_y: float = vs.y - 52.0
 	var msg_y: float = vs.y * 0.2
 	bar.rect_rotation = 0.0
 	match L:
 		0:      # corrida: placar em cima, barra no meio
+			p3 = Vector2(p2.x - tw - 12.0, 14)
 			bar.rect_position = Vector2(p1.x + cw + 18.0, 34.0)
-			bar.rect_size = Vector2(max(60.0, p2.x - 18.0 - bar.rect_position.x), 28.0)
+			bar.rect_size = Vector2(max(60.0, p3.x - 18.0 - bar.rect_position.x), 28.0)
 		1:      # neon: barra fina no topo da tela, placar embaixo
 			p1 = Vector2(16, vs.y - 84.0)
 			p2 = Vector2(vs.x - iw - 16.0, vs.y - 84.0)
 			bar.rect_position = Vector2(0, 0)
 			bar.rect_size = Vector2(vs.x, 12.0)
-			hint_y = 22.0
+			p3 = Vector2((vs.x - tw) * 0.5, 24)
+			hint_y = 100.0
 		2:      # nuvens: tudo junto no alto, no meio da tela
-			p1 = Vector2((vs.x - cw - iw - 12.0) * 0.5, 14)
-			p2 = Vector2(p1.x + cw + 12.0, 14)
+			p1 = Vector2((vs.x - cw - tw - iw - 24.0) * 0.5, 14)
+			p3 = Vector2(p1.x + cw + 12.0, 14)
+			p2 = Vector2(p3.x + tw + 12.0, 14)
 			bar.rect_position = Vector2(vs.x * 0.5 - 190.0, 92.0)
 			bar.rect_size = Vector2(380.0, 18.0)
 			msg_y = vs.y * 0.24
 		3:      # rio: plaquinhas empilhadas na esquerda e o percurso em pe na direita
 			p1 = Vector2(16, 14)
 			p2 = Vector2(16, 90)
+			p3 = Vector2(16, 166)
 			bar.rect_rotation = -90.0
 			bar.rect_position = Vector2(vs.x - 44.0, vs.y * 0.76)
 			bar.rect_size = Vector2(vs.y * 0.52, 24.0)
@@ -3762,11 +3815,16 @@ func _layout() -> void:
 	hud_p1.rect_size = Vector2(cw, 68)
 	hud_ci.rect_position = p1 + Vector2(12, 10)
 	coin_lbl.rect_position = p1 + Vector2(70, 34.0 - coin_lbl.rect_size.y * 0.5)
+	hud_p3.rect_position = p3
+	hud_p3.rect_size = Vector2(tw, 68)
+	hud_clk.rect_position = p3 + Vector2(14, 10)
+	time_lbl.rect_size = time_lbl.get_minimum_size()
+	time_lbl.rect_position = p3 + Vector2(70, 34.0 - time_lbl.rect_size.y * 0.5)
 	hud_p2.rect_position = p2
 	hud_p2.rect_size = Vector2(iw, 68)
 	info_lbl.rect_position = p2 + Vector2(24, 34.0 - info_lbl.rect_size.y * 0.5)
 	if exit_btn.visible and L != 0:
-		exit_btn.rect_position = Vector2(vs.x - 80.0, vs.y * 0.5 - 32.0) if L != 3 else Vector2(16, 166)
+		exit_btn.rect_position = Vector2(vs.x - 80.0, vs.y * 0.5 - 32.0) if L != 3 else Vector2(16, 242)
 	hint2_lbl.rect_position = Vector2((vs.x - hint2_lbl.rect_size.x) * 0.5, hint_y)
 	msg_lbl.rect_position = Vector2((vs.x - msg_lbl.rect_size.x) * 0.5, msg_y)
 	if not menu.visible:
@@ -4167,6 +4225,12 @@ func _respawn_player() -> void:
 
 func _reset_run(i: int, start_d: float) -> void:
 	theme_i = i
+	# a pista tem o tamanho certo para a fase durar TEMPO_FASE na velocidade deste mundo
+	level_len = max(600.0, stepify(TEMPO_FASE * (BASE_SPEED + i * 1.3) * 1.03, 10.0))
+	time_left = TEMPO_FASE
+	pace = 1.0
+	hurt_t = 0.0
+	ghost_on = false
 	_build_world(i)
 	_respawn_player()
 	pd = start_d
@@ -4206,6 +4270,11 @@ func _start(i: int) -> void:
 	if fo:
 		fo.release_focus()
 	count_t = 3.0
+	time_lbl.text = "%d:%02d" % [int(TEMPO_FASE) / 60, int(TEMPO_FASE) % 60]
+	time_lbl.add_color_override("font_color", Color.white)
+	hud_clk.col = Color.white
+	hud_clk.frac = 1.0
+	hud_clk.update()
 	count_n = 4
 	fps_t = 0.0
 	fps_n = 0
@@ -4217,6 +4286,42 @@ func _again() -> void:
 
 func _next() -> void:
 	_start((theme_i + 1) % THEMES.size())
+
+
+# relogio da fase. Nao existe vida nem derrota: a fase acaba na chegada ou quando o
+# tempo termina. O ritmo recebe um ajuste leve para a chegada casar com o relogio.
+func _clock(dt: float) -> void:
+	var before := int(ceil(time_left))
+	time_left = max(0.0, time_left - dt)
+	var need: float = (level_len - pd) / max(time_left, 0.4)
+	var want: float = clamp(need / (BASE_SPEED + theme_i * 1.3), 0.88, 1.6)
+	pace = lerp(pace, want, min(1.0, dt * 0.9))
+	pd += speed * (pace - 1.0) * dt
+	var now := int(ceil(time_left))
+	if now != before:
+		time_lbl.text = "%d:%02d" % [now / 60, now % 60]
+		var low: bool = now <= 10
+		var tc := Color(1.0, 0.45, 0.3) if low else Color.white
+		time_lbl.add_color_override("font_color", tc)
+		hud_clk.col = tc
+		if now <= 5 and now > 0:
+			_play_snd("click", 1.4)
+	var fr: float = time_left / TEMPO_FASE
+	if abs(fr - hud_clk.frac) > 0.008:
+		hud_clk.frac = fr
+		hud_clk.update()
+
+
+# "dano de mentirinha": nada se perde, so o visual de quem levou um susto
+func _hurt(dur: float) -> void:
+	hurt_t = max(hurt_t, dur)
+
+
+func _ghost(node: Node, on: bool) -> void:
+	for ch in node.get_children():
+		if ch is MeshInstance and (ch.material_override == gmat or ch.material_override == ghost_mat):
+			ch.material_override = ghost_mat if on else gmat
+		_ghost(ch, on)
 
 
 func _finish() -> void:
@@ -4317,6 +4422,7 @@ func _process(dt: float) -> void:
 			else:
 				trail.emitting = true
 				_play(dt)
+				_clock(dt)
 				_collide()
 				# qualidade adaptativa: se o FPS cair, enxerga menos longe
 				fps_t += dt
@@ -4329,8 +4435,10 @@ func _process(dt: float) -> void:
 			_place(dt)
 			coin_lbl.text = str(run_coins)
 			info_lbl.text = _hud_text()
-			bar.value = pd / LEVEL_LEN
-			if pd >= LEVEL_LEN:
+			bar.value = pd / level_len
+			# acabou o tempo: se a chegada esta logo ali, deixa cruzar a linha
+			if pd >= level_len or (time_left <= 0.0 and (pd < level_len - 30.0 or speed < 4.0)):
+				end_gap = level_len - pd
 				_finish()
 		WIN:
 			win_t += dt
@@ -4346,6 +4454,15 @@ func _process(dt: float) -> void:
 				_go_menu()
 
 	_rider_anim(dt)
+	# susto da batida: o veiculo fica meio transparente e piscando por um instante
+	if hurt_t > 0.0 or ghost_on:
+		hurt_t -= dt
+		var gh: bool = hurt_t > 0.0 and state == PLAY
+		if gh != ghost_on:
+			ghost_on = gh
+			_ghost(player, gh)
+		if gh:
+			ghost_mat.set_shader_param("alpha", 0.42 + 0.22 * sin(t_all * 24.0))
 	# so mostra (e gira) o que esta perto: menos draw calls
 	var show_far: float = [95.0, 115.0, 135.0][quality]
 	for o in objs:
