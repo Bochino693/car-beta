@@ -1,0 +1,33 @@
+; Projeto Godot 3.6 - GLES2 - ajustado para TV Box Mali-450
+config_version=4
+
+[application]
+
+config/name="Turbo Turminha"
+run/main_scene="res://Main.tscn"
+
+[display]
+
+window/size/width=1280
+window/size/height=720
+window/handheld/orientation="sensor_landscape"
+window/vsync/use_vsync=true
+
+[rendering]
+
+quality/driver/driver_name="GLES2"
+quality/driver/fallback_to_gles2=true
+vram_compression/import_etc=true
+vram_compression/import_etc2=false
+quality/intended_usage/framebuffer_allocation=2
+quality/intended_usage/framebuffer_allocation.mobile=2
+quality/shading/force_vertex_shading=true
+quality/shading/force_lambert_over_burley=true
+quality/shading/force_blinn_over_ggx=true
+quality/depth/hdr=false
+quality/filters/msaa=0
+quality/directional_shadow/size=256
+quality/shadow_atlas/size=256
+quality/reflections/texture_array_reflections=false
+quality/reflections/high_quality_ggx=false
+environment/default_clear_color=Color( 0.6, 0.8, 1, 1 )
