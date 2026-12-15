@@ -1,4 +1,7 @@
 .import/
-*.import
-export_presets.cfg
+build/
 *.apk
+*.exe
+*.pck
+*.keystore
+export.cfg

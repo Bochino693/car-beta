@@ -5,9 +5,10 @@ extends Spatial
 #  e defina a cena como principal. Todo o resto e criado por codigo.
 #  Controle: SO O VOLANTE -> esquerda/direita no controle remoto,
 #  D-pad, volante/joystick USB, teclado (setas ou A/D) ou dedo/mouse.
-#  O carro acelera sozinho.
+#  O BOTAO solta o turbo. O carro acelera sozinho.
 #  Objetivo: largar em 8o, ultrapassar os rivais e chegar em 1o,
-#  pegando moedas e turbos e desviando de cones e pocas.
+#  pegando moedas, fazendo drift e pirueta na rampa e desviando
+#  de cones e pocas.
 # =====================================================================
 
 const TITLE := "SPEED KIDS"
@@ -19,7 +20,13 @@ const UI_ACCENT := Color(1.0, 0.22, 0.16)
 const UI_OUTLINE := Color(0.06, 0.06, 0.08)
 const UI_RADIUS := 10
 const UI_STRIPE := 0
+const UI_LAYOUT := 0      # desenho das telas deste jogo (menu, placar, resultado)
+const COIN_KIND := 0       # o que se coleta neste jogo: 0 moeda, 1 cristal, 2 estrela, 3 perola
+const COIN_NAME := "moedas"
 const CARD_H := 124
+const ACTION_HINT := "BOTÃO = TURBO"
+const ARM_REST := -0.45
+const ARM_LEN := 0.42
 const ROAD := true
 const ROAD_HALF := 7.0
 const ROAD_EDGE := 7.8
@@ -36,14 +43,45 @@ const WHEEL_RING := Color(0.82, 0.83, 0.88)
 const TRAIL_COLOR := Color(1.0, 0.6, 0.15)
 const TRAIL_POS := Vector3(0, 0.55, 2.3)
 const LANES := [-4.4, 0.0, 4.4]
+const CHEER_ARMS := 2
+const GRAVITY := 22.0
+const JUMP := 9.0
 const RIVAL_COLORS := [Color("ff9800"), Color("9ccc65"), Color("f06292"), Color("26c6da"), Color("7e57c2"), Color("ffee58"), Color("3949ab")]
+
+# mundos deste jogo: circuitos de dia em lugares famosos
+const THEMES := [
+	{"name": "Praia", "btn": Color("26a6d1"), "sky": Color(0.14, 0.48, 0.95), "hor": Color(0.72, 0.9, 1.0),
+		"ground": Color(0.96, 0.86, 0.6), "water": true, "small": ["palm", "umbrella", "ball", "palm", "palm"], "big": ["lighthouse"], "gate": "rainbow",
+		"mid": ["kiosk", "surf", "lifeguard", "chairs"], "sea": ["dolphin", "boat", "dolphin"], "mass": "mjungle"},
+	{"name": "Egito", "btn": Color("e0a030"), "sky": Color(0.22, 0.52, 0.95), "hor": Color(1.0, 0.9, 0.7),
+		"ground": Color(0.93, 0.77, 0.45), "water": false, "small": ["palm", "obelisk", "rock", "cactus"], "big": ["pyramid"], "gate": "pylon",
+		"mid": ["tent", "camel", "sphinx", "pharaoh"], "mass": "mdunes", "ptint": Color(1.0, 0.96, 0.88)},
+	{"name": "Roma", "btn": Color("c0504d"), "sky": Color(0.2, 0.5, 0.92), "hor": Color(0.85, 0.92, 1.0),
+		"ground": Color(0.5, 0.75, 0.35), "water": false, "small": ["cypress", "column", "cypress", "bush"], "big": ["coliseum"], "gate": "arch",
+		"mid": ["temple", "statue", "aqueduct", "fountain"], "mass": "mgrove"},
+	{"name": "Castelo", "btn": Color("6a7fb8"), "sky": Color(0.25, 0.5, 0.9), "hor": Color(0.8, 0.9, 0.95),
+		"ground": Color(0.36, 0.66, 0.3), "water": false, "small": ["pine", "pine", "rock", "bush"], "big": ["castle"], "gate": "cgate",
+		"mid": ["hut", "wtower", "windmill", "tentm", "hay", "sheep", "hut", "knight"], "mass": "mforest"},
+	{"name": "Japão", "btn": Color("e86a9a"), "sky": Color(0.35, 0.55, 0.95), "hor": Color(1.0, 0.87, 0.92),
+		"ground": Color(0.55, 0.78, 0.45), "water": false, "small": ["cherry", "cherry", "lantern", "bush"], "big": ["pagoda"], "gate": "torii",
+		"mid": ["teahouse", "bamboo", "bridge", "zen"], "peak": "fuji", "mass": "msakura", "ptint": Color(1.0, 0.9, 0.95)},
+]
 
 var rivals := []
 var turbo_t := 0.0
 var safe_t := 0.0
 var spin := 0.0
 var rank := 8
+var boosts := 3
+var boost_t := 0.0
 var last_rank := 8
+var drift_t := 0.0     # ha quanto tempo esta derrapando
+var drift_pay := 0.0
+var drifts := 0
+var vy := 0.0
+var roll_p := -1.0     # pirueta no ar (0..1)
+var air_T := 1.0
+var smoke := []
 
 
 # BOLIDO: formula cartoon de rodas de fora, com piloto de capacete
@@ -77,13 +115,6 @@ func _car_bolido(c: Color) -> void:
 	_cyl(0.07, 0.07, 0.9, Vector3(-0.45, 1.55, 1.0), metal, Vector3(), 6)
 	_cyl(0.07, 0.07, 0.9, Vector3(0.45, 1.55, 1.0), metal, Vector3(), 6)
 	_cyl(0.07, 0.07, 1.0, Vector3(0, 2.0, 1.0), metal, Vector3(0, 0, 90), 6)
-	# piloto
-	_extrude([Vector2(0.1, 1.1), Vector2(0.05, 1.6), Vector2(0.3, 1.72), Vector2(0.6, 1.6), Vector2(0.6, 1.1)], 0.62, 0.16, Color.white)
-	_ball(0.36, Vector3(0, 1.98, 0.3), Color(1.0, 0.85, 0.15), 12, 7)
-	_box(Vector3(0.52, 0.17, 0.14), Vector3(0, 2.0, -0.02), dark)
-	_box(Vector3(0.08, 0.3, 0.6), Vector3(0, 2.2, 0.3), c)
-	for sx in [-1.0, 1.0]:
-		_box(Vector3(0.13, 0.13, 0.55), Vector3(sx * 0.3, 1.5, -0.05), Color.white, Vector3(20, 0, 0))
 	_cyl(0.2, 0.2, 0.05, Vector3(0, 1.42, -0.3), dark, Vector3(65, 0, 0), 10)
 	# asa dianteira com aletas, suspensao e retrovisores
 	_extrude([Vector2(-2.75, 0.3), Vector2(-2.75, 0.36), Vector2(-2.2, 0.42), Vector2(-2.2, 0.3)], 2.5, 0.05, c2)
@@ -100,7 +131,6 @@ func _car_bolido(c: Color) -> void:
 		_box(Vector3(0.27, 0.05, 0.14), Vector3(-0.96 + k * 0.274, 1.98, 2.02 if k % 2 == 0 else 2.3), Color(0.08, 0.08, 0.1))
 	_cyl(0.22, 0.22, 0.06, Vector3(0, 1.165, 1.25), Color.white, Vector3(-2, 0, 0), 14)                        # tampa do tanque
 	_cyl(0.14, 0.14, 0.08, Vector3(0, 1.17, 1.25), Color(1.0, 0.82, 0.15), Vector3(-2, 0, 0), 5)
-	_box(Vector3(0.5, 0.1, 0.9), Vector3(0.05, 2.0, 0.95), Color(1.0, 0.25, 0.25), Vector3(-10, 6, 0))          # cachecol do piloto
 	# motor, escapamentos e aerofolio
 	_extrude([Vector2(1.1, 1.14), Vector2(1.2, 1.42), Vector2(1.8, 1.36), Vector2(1.95, 1.08)], 0.7, 0.12, metal)
 	for sx in [-1.0, 1.0]:
@@ -162,6 +192,34 @@ func _wheel_defs() -> Array:
 		out.append([Vector3(sx * f[0], f[1], f[2]), f[3], f[4]])
 		out.append([Vector3(sx * r[0], r[1], r[2]), r[3], r[4]])
 	return out
+
+
+# onde o piloto senta em cada carro: [posicao do quadril, inclinacao]
+func _seat() -> Array:
+	match _bm:
+		0:
+			return [Vector3(0, 0.92, 0.28), 0.0]
+		2:
+			return [Vector3(0, 1.38, -0.2), 0.0]
+		3:
+			return [Vector3(0, 0.95, 0.0), 0.0]
+		4:
+			return [Vector3(0, 2.4, 0.03), 0.0]
+		5:
+			return [Vector3(0, 1.3, 0.42), 0.0]
+	return [Vector3(0, 1.15, 0.32), 0.0]
+
+
+# o botao: turbo (3 cargas que recarregam sozinhas)
+func _action() -> void:
+	if boosts <= 0 or turbo_t > 0.4:
+		_play_snd("no")
+		return
+	boosts -= 1
+	turbo_t = 2.0
+	squash = 0.6
+	_play_snd("turbo")
+	_say("TURBO!")
 
 
 # capacete do piloto (com viseira e faixa)
@@ -226,10 +284,6 @@ func _car_flecha(c: Color) -> void:
 	_cyl(0.2, 0.2, 0.05, Vector3(0, 1.2, -0.2), C_DARK, Vector3(65, 0, 0), 10)
 	_extrude([Vector2(0.72, 0.95), Vector2(0.8, 1.46), Vector2(1.05, 1.5), Vector2(1.95, 0.97)], 0.56, 0.2, w)
 	_extrude([Vector2(0.85, 1.4), Vector2(1.05, 1.515), Vector2(1.9, 1.0), Vector2(1.6, 1.08)], 0.16, 0.04, c)
-	_extrude([Vector2(0.05, 0.95), Vector2(0.0, 1.38), Vector2(0.25, 1.5), Vector2(0.52, 1.38), Vector2(0.52, 0.95)], 0.6, 0.16, w)     # macacao
-	_ball(0.33, Vector3(0, 1.72, 0.28), w, 12, 7)                                                       # capacete branco
-	_box(Vector3(0.5, 0.15, 0.14), Vector3(0, 1.74, -0.01), C_DARK)
-	_box(Vector3(0.1, 0.27, 0.56), Vector3(0, 1.92, 0.28), c)
 	_cyl(0.16, 0.16, 0.05, Vector3(0.3, 0.985, 1.3), C_METAL, Vector3(), 12)                              # tampa do tanque
 
 
@@ -249,8 +303,8 @@ func _car_foguete(c: Color) -> void:
 	_cyl(0.58, 0.4, 0.55, Vector3(0, 0.98, 1.8), C_METAL, along, 14)                                     # bocal
 	_cyl(0.48, 0.34, 0.1, Vector3(0, 0.98, 2.06), fire, along, 12)
 	_cyl(0.3, 0.2, 0.1, Vector3(0, 0.98, 2.1), Color(1.0, 0.92, 0.4), along, 10)
-	_ell(Vector3(0.44, 0.46, 0.62), Vector3(0, 1.5, -0.35), C_GLASS, 12, 7)                              # cabine
-	_cyl(0.47, 0.47, 0.08, Vector3(0, 1.5, 0.15), C_METAL, along, 12)
+	_ell(Vector3(0.42, 0.34, 0.26), Vector3(0, 1.58, -0.82), C_GLASS, 12, 7)                             # para-brisa
+	_cyl(0.46, 0.5, 0.12, Vector3(0, 1.58, -0.2), C_DARK, Vector3(), 12)                                 # borda da cabine
 	_extrude([Vector2(0.75, 1.5), Vector2(1.75, 2.35), Vector2(2.1, 2.35), Vector2(1.85, 1.5)], 0.1, 0.03, c2)   # aleta de cima
 	_cyl(0.02, 0.02, 0.6, Vector3(0, 2.2, 0.3), C_METAL, Vector3(), 4)                                   # antena
 	_ball(0.09, Vector3(0, 2.52, 0.3), Color(1.0, 0.2, 0.2), 8, 5)
@@ -289,12 +343,11 @@ func _car_tubarao(c: Color) -> void:
 		_box(Vector3(0.8, 0.07, 0.55), Vector3(sx * 1.1, 0.72, -0.25), cd, Vector3(0, sx * 24, sx * -16)) # nadadeiras
 		_cyl(0.1, 0.11, 0.45, Vector3(sx * 0.45, 0.5, 2.3), C_METAL, Vector3(90, 0, 0), 8)
 		_cyl(0.07, 0.07, 0.47, Vector3(sx * 0.45, 0.5, 2.31), Color(1.0, 0.5, 0.1), Vector3(90, 0, 0), 6)
-	_extrude([Vector2(-0.25, 1.26), Vector2(0.7, 2.25), Vector2(0.98, 2.25), Vector2(0.92, 1.26)], 0.14, 0.05, cd)   # barbatana
+	_extrude([Vector2(0.55, 1.26), Vector2(1.4, 2.2), Vector2(1.68, 2.2), Vector2(1.62, 1.0)], 0.14, 0.05, cd)   # barbatana
 	_extrude([Vector2(2.0, 0.98), Vector2(2.85, 1.95), Vector2(3.02, 1.9), Vector2(2.55, 0.76), Vector2(2.0, 0.66)], 0.14, 0.05, cd)   # cauda
 	_extrude([Vector2(2.0, 0.72), Vector2(2.55, 0.78), Vector2(2.92, 0.32), Vector2(2.76, 0.26), Vector2(2.0, 0.5)], 0.14, 0.05, cd)
 	_box(Vector3(0.78, 0.05, 0.85), Vector3(0, 1.325, 0.05), C_DARK)                                     # cabine
 	_extrude([Vector2(-0.52, 1.3), Vector2(-0.3, 1.68), Vector2(-0.22, 1.66), Vector2(-0.38, 1.3)], 0.9, 0.16, C_GLASS)
-	_pilot(1.68, 0.12, c)
 
 
 # MONSTRAO: caminhonete de rodas gigantes
@@ -313,6 +366,7 @@ func _car_monstrao(c: Color) -> void:
 	_extrude([Vector2(-0.92, 2.14), Vector2(-0.6, 2.76), Vector2(-0.5, 2.76), Vector2(-0.8, 2.14)], 1.5, 0.16, C_GLASS)   # para-brisa
 	_extrude([Vector2(0.6, 2.76), Vector2(0.78, 2.18), Vector2(0.7, 2.18), Vector2(0.52, 2.76)], 1.4, 0.14, C_GLASS)
 	_box(Vector3(1.55, 0.05, 1.25), Vector3(0, 2.11, 1.45), C_DARK)                                      # cacamba
+	_box(Vector3(0.95, 0.04, 0.8), Vector3(0, 2.865, 0.03), C_DARK)                                      # teto solar
 	_box(Vector3(1.45, 0.42, 0.08), Vector3(0, 1.72, -2.27), C_DARK)                                     # grade
 	for k in 5:
 		_box(Vector3(0.06, 0.4, 0.1), Vector3(-0.5 + k * 0.25, 1.72, -2.28), C_METAL)
@@ -383,12 +437,21 @@ func _car_calhambeque(c: Color) -> void:
 	_box(Vector3(1.09, 0.08, 0.59), Vector3(0, 1.1, 1.78), C_GOLD)
 	_box(Vector3(0.14, 0.16, 0.04), Vector3(0, 1.0, 2.07), C_GOLD)
 	_cyl(0.3, 0.3, 0.06, Vector3(0, 1.55, -0.42), C_DARK, Vector3(62, 0, 0), 10)                         # volante
-	_pilot(2.02, 0.42, c)
-	_box(Vector3(0.6, 0.12, 0.1), Vector3(0, 2.06, 0.12), C_DARK)                                        # oculos de aviador
 
 
+# fumaca dos pneus traseiros (aparece no drift)
 func _vehicle_extras() -> void:
-	pass
+	smoke.clear()
+	for sx in [-1.0, 1.0]:
+		var p := _particles(10, 0.55, 1.5, Color(0.95, 0.95, 0.98, 0.75))
+		p.local_coords = false
+		p.direction = Vector3(0, 0.6, 1)
+		p.spread = 30.0
+		p.initial_velocity = 2.5
+		p.gravity = Vector3(0, 2.0, 0)
+		p.translation = Vector3(sx * 0.95, 0.3, 1.7)
+		player.add_child(p)
+		smoke.append(p)
 
 
 func _center(c0: float, c1: float, _ground: Color) -> void:
@@ -401,6 +464,13 @@ func _start_vars() -> void:
 	spin = 0.0
 	rank = 8
 	last_rank = 8
+	boosts = 3
+	boost_t = 0.0
+	drift_t = 0.0
+	drift_pay = 0.0
+	drifts = 0
+	vy = 0.0
+	roll_p = -1.0
 	rivals.clear()
 	for k in 7:
 		var v: float = BASE_SPEED * rand_range(0.7, 0.8)
@@ -435,9 +505,15 @@ func _gen_level() -> void:
 				for i in 4:
 					_coin(d + 12.0 + i * 3.5, lane)
 			5:
-				_obj("puddle", d + 8.0, lane, 0.0, 1.2)
-				for i in 5:
-					_coin(d + i * 3.0, other)
+				if randf() < 0.5:
+					_obj("puddle", d + 8.0, lane, 0.0, 1.2)
+					for i in 5:
+						_coin(d + i * 3.0, other)
+				else:      # rampa de pirueta, com moedas no ar
+					_obj("jump", d + 4.0, lane, 0.0, 1.4)
+					for i in 6:
+						var t: float = 0.1 + i * 0.12
+						_coin(d + 6.0 + BASE_SPEED * t, lane, 1.0 + JUMP * t - 0.5 * GRAVITY * t * t)
 		d += 30.0
 
 
@@ -455,6 +531,15 @@ func m_turbo() -> void:
 		_box(Vector3(1.6, 0.08, 0.35), Vector3(0.55, 0.08, -1.0 + k * 1.1), Color(1.0, 0.95, 0.2), Vector3(0, -40, 0))
 
 
+func m_jump() -> void:
+	_box(Vector3(3.6, 0.25, 4.4), Vector3(0, 0.66, 0), Color(0.95, 0.2, 0.2), Vector3(17, 0, 0))
+	for k in 4:
+		_box(Vector3(0.45, 0.27, 4.4), Vector3(-1.35 + k * 0.9, 0.67, 0), Color.white, Vector3(17, 0, 0))
+	_box(Vector3(3.6, 1.3, 0.2), Vector3(0, 0.65, -2.05), Color(0.12, 0.12, 0.15))
+	for sx in [-1.0, 1.0]:
+		_box(Vector3(0.2, 1.3, 0.2), Vector3(sx * 1.7, 0.65, -2.05), Color(1.0, 0.85, 0.2))
+
+
 func m_puddle() -> void:
 	_cyl(1.7, 1.7, 0.05, Vector3(0, 0.03, 0), Color(0.3, 0.65, 1.0), Vector3(), 10)
 	_cyl(0.9, 0.9, 0.06, Vector3(0.5, 0.04, 0.3), Color(0.6, 0.85, 1.0), Vector3(), 8)
@@ -463,6 +548,8 @@ func m_puddle() -> void:
 func _hit(o: Dictionary) -> void:
 	match o.t:
 		"cone":
+			if py > 0.9:
+				return
 			o.on = false
 			var n: MeshInstance = o.n
 			var tw := n.create_tween()
@@ -482,7 +569,16 @@ func _hit(o: Dictionary) -> void:
 			squash = 0.6
 			_play_snd("turbo")
 			_say("TURBO!")
+		"jump":
+			if py <= 0.05:
+				vy = JUMP
+				air_T = 2.0 * JUMP / GRAVITY
+				roll_p = 0.0
+				_play_snd("turbo", 1.3)
+				_say("Uhuu!")
 		"puddle":
+			if py > 0.6:
+				return
 			o.on = false
 			spin = TAU
 			speed *= 0.75
@@ -501,7 +597,7 @@ func _rivals(dt: float) -> void:
 		n.visible = abs(r.d - pd) < 140.0
 		if r.d > pd:
 			rank += 1
-		if state == PLAY and safe_t <= 0.0 and abs(r.d - pd) < 3.6 and abs(r.lat - lat) < 1.9:
+		if state == PLAY and safe_t <= 0.0 and py < 1.2 and abs(r.d - pd) < 3.6 and abs(r.lat - lat) < 1.9:
 			speed *= 0.55
 			squash = 1.0
 			safe_t = 1.0
@@ -517,13 +613,61 @@ func _menu_tick(_dt: float) -> void:
 
 func _play(dt: float) -> void:
 	turbo_t -= dt
+	if boosts < 3:
+		boost_t += dt
+		if boost_t > 7.0:
+			boost_t = 0.0
+			boosts += 1
 	safe_t -= dt
 	var target := BASE_SPEED + theme_i * 1.5 + (12.0 if turbo_t > 0.0 else 0.0)
 	speed = move_toward(speed, target, dt * (24.0 if turbo_t > 0.0 else 10.0))
 	pd += speed * dt
 	lat = clamp(lat + steer * 12.0 * dt, -ROAD_HALF + 1.1, ROAD_HALF - 1.1)
 	spin = move_toward(spin, 0.0, dt * 9.0)
-	model.rotation = Vector3(0.07 if turbo_t > 0.0 else 0.0, spin - steer * 0.32, steer * 0.07)
+	# pulo com pirueta
+	var roll_z := 0.0
+	if py > 0.0 or vy > 0.0:
+		vy -= GRAVITY * dt
+		py += vy * dt
+		if roll_p >= 0.0:
+			roll_p = min(1.0, roll_p + dt / air_T)
+			roll_z = TAU * roll_p
+		if py <= 0.0:
+			py = 0.0
+			vy = 0.0
+			squash = 1.0
+			shake = 0.2
+			if roll_p >= 0.0:
+				roll_p = -1.0
+				run_coins += 3
+				drifts += 1
+				_burst_at(player.translation + Vector3(0, 1.0, 0))
+				_play_snd("good", 1.2)
+				_say("Pirueta! +3")
+	# drift: volante bem virado em velocidade = derrapagem com fumaca, moedas e turbinho no final
+	var sliding: bool = abs(steer) > 0.7 and speed > BASE_SPEED * 0.8 and py <= 0.0
+	if sliding:
+		if drift_t <= 0.0:
+			_play_snd("stunt")
+		drift_t += dt
+		drift_pay += dt
+		if drift_pay > 0.9:
+			drift_pay = 0.0
+			run_coins += 2
+			_say("Drift! +2")
+	else:
+		if drift_t > 1.0:      # soltou depois de um bom drift: ganha um empurrao
+			turbo_t = max(turbo_t, 0.9)
+			drifts += 1
+			_play_snd("turbo", 1.2)
+		drift_t = 0.0
+		drift_pay = 0.0
+	for p in smoke:
+		p.emitting = sliding
+	var slide: float = clamp(drift_t * 2.0, 0.0, 1.0)
+	model.rotation = Vector3(0.07 if turbo_t > 0.0 else 0.0, spin - steer * (0.32 + 0.3 * slide), steer * (0.07 + 0.05 * slide) + roll_z)
+	if py > 0.0:
+		model.translation.y = sin(PI * clamp(roll_p, 0.0, 1.0)) * 0.6
 	trail.color = Color(0.3, 0.8, 1.0) if turbo_t > 0.0 else TRAIL_COLOR
 	_rivals(dt)
 	if rank < last_rank:
@@ -539,7 +683,7 @@ func _win_tick(dt: float) -> void:
 
 
 func _hud_text() -> String:
-	return "%dº de 8" % rank
+	return "%dº de 8   Turbo x%d" % [rank, boosts]
 
 
 func _finish_stars() -> int:
@@ -570,11 +714,15 @@ const TEMPO_ESCOLHA := 10.0        # segundos para escolher; depois o jogo confi
 const TECLAS_FICHA := [KEY_5, KEY_C, KEY_KP_5, KEY_F1]   # teclas que o moedeiro/noteiro aciona
 const JOY_FICHA := [JOY_SELECT]    # botao de joystick que tambem conta credito
 const CENARIO_CAPRICHADO := true   # true = cenario com formas arredondadas; false = mais leve
+const TECLAS_BOTAO := [KEY_X, KEY_Z, KEY_CONTROL, KEY_SHIFT]   # alem de Enter/Espaco/OK do controle
+const JOY_BOTAO := [0, 1, 2, 3, 5, 7]   # botoes do joystick/volante que valem como "o botao"
 const TELA := Vector2(1280, 720)
 const NITIDEZ_TOTAL := true        # true = desenha na resolucao real da TV (sem pixelado); false = 720p esticado (mais leve)
 const SUAVIZAR_FXAA := false       # anti-serrilhado FXAA (bordas lisas); custa um pouco de desempenho: teste na TV box
 const SUAVIZAR := false            # anti-serrilhado MSAA 4x: teste na TV box; se a imagem falhar, deixe false
+const MOSTRAR_DICA_BOTAO := false   # true = escreve "BOTAO = ..." na tela durante o jogo
 const MUSICA := true
+const VOLUME_MUSICA := -7.0        # volume da trilha em dB (0 = maximo)
 const CEU_SIMPLES := false         # true = ceu de cor unica (ainda mais leve)
 const VER_LONGE := 250.0           # alcance da camera / fim da neblina
 const BLOCO := 100.0
@@ -582,19 +730,6 @@ const DEG := PI / 180.0
 
 const COLORS := [Color("e53935"), Color("1e88e5"), Color("fdd835"), Color("43a047"), Color("8e24aa"), Color("ff7043")]
 const COLOR_PRICES := [0, 40, 80, 140, 220, 320]
-
-const THEMES := [
-	{"name": "Praia", "btn": Color("26a6d1"), "sky": Color(0.2, 0.55, 0.95), "hor": Color(0.75, 0.9, 1.0),
-		"ground": Color(0.96, 0.86, 0.6), "water": true, "small": ["palm", "umbrella", "ball", "palm"], "big": ["lighthouse"], "gate": "rainbow"},
-	{"name": "Egito", "btn": Color("e0a030"), "sky": Color(0.3, 0.6, 0.95), "hor": Color(1.0, 0.9, 0.7),
-		"ground": Color(0.93, 0.77, 0.45), "water": false, "small": ["palm", "obelisk", "rock", "cactus"], "big": ["pyramid"], "gate": "pylon"},
-	{"name": "Roma", "btn": Color("c0504d"), "sky": Color(0.3, 0.55, 0.9), "hor": Color(0.85, 0.92, 1.0),
-		"ground": Color(0.5, 0.75, 0.35), "water": false, "small": ["cypress", "column", "cypress", "bush"], "big": ["coliseum"], "gate": "arch"},
-	{"name": "Castelo", "btn": Color("6a7fb8"), "sky": Color(0.35, 0.55, 0.9), "hor": Color(0.8, 0.9, 0.95),
-		"ground": Color(0.36, 0.66, 0.3), "water": false, "small": ["pine", "pine", "rock", "bush"], "big": ["castle"], "gate": "cgate"},
-	{"name": "Japão", "btn": Color("e86a9a"), "sky": Color(0.45, 0.6, 0.95), "hor": Color(1.0, 0.87, 0.92),
-		"ground": Color(0.55, 0.78, 0.45), "water": false, "small": ["cherry", "cherry", "lantern", "bush"], "big": ["pagoda"], "gate": "torii"},
-]
 
 
 # Logotipo desenhado por codigo (ou a imagem res://logo.png, se existir)
@@ -637,15 +772,45 @@ class Logo extends Control:
 
 
 class CoinIcon extends Control:
+	var kind := 0
+	func _poly(c: Vector2, pts: Array, col: Color) -> void:
+		var pp := PoolVector2Array()
+		for q in pts:
+			pp.append(c + q)
+		draw_colored_polygon(pp, col, PoolVector2Array(), null, null, true)
+	func _disc(c: Vector2, r: float, col: Color) -> void:
+		var pts := []
+		for k in 32:
+			var a: float = k * TAU / 32.0
+			pts.append(Vector2(cos(a), sin(a)) * r)
+		_poly(c, pts, col)
+	func _star(c: Vector2, r: float, col: Color) -> void:
+		var pts := []
+		for k in 10:
+			var a: float = -PI / 2.0 + k * PI / 5.0
+			pts.append(Vector2(cos(a), sin(a)) * (r if k % 2 == 0 else r * 0.46))
+		_poly(c, pts, col)
 	func _draw() -> void:
 		var c := rect_size * 0.5
 		var r: float = min(rect_size.x, rect_size.y) * 0.5
-		for d in [[1.0, Color(0.85, 0.55, 0.05)], [0.84, Color(1.0, 0.8, 0.1)], [0.55, Color(1.0, 0.92, 0.45)]]:
-			var pts := PoolVector2Array()
-			for k in 40:
-				var a: float = k * TAU / 40.0
-				pts.append(c + Vector2(cos(a), sin(a)) * r * d[0])
-			draw_colored_polygon(pts, d[1], PoolVector2Array(), null, null, true)
+		match kind:
+			1:      # cristal
+				_poly(c, [Vector2(0, -r), Vector2(r * 0.72, 0), Vector2(0, r), Vector2(-r * 0.72, 0)], Color(0.1, 0.6, 0.75))
+				_poly(c, [Vector2(0, -r * 0.84), Vector2(r * 0.58, 0), Vector2(0, r * 0.84), Vector2(-r * 0.58, 0)], Color(0.3, 1.0, 1.0))
+				_poly(c, [Vector2(0, -r * 0.84), Vector2(r * 0.58, 0), Vector2(0, 0)], Color(0.75, 1.0, 1.0))
+			2:      # estrela
+				_star(c, r * 1.08, Color(0.85, 0.5, 0.05))
+				_star(c, r * 0.86, Color(1.0, 0.82, 0.12))
+				_star(c, r * 0.46, Color(1.0, 0.94, 0.5))
+			3:      # concha com perola
+				_disc(c, r, Color(0.82, 0.36, 0.46))
+				_disc(c, r * 0.84, Color(1.0, 0.6, 0.66))
+				_disc(c + Vector2(0, r * 0.18), r * 0.5, Color(1.0, 0.98, 0.94))
+				_disc(c + Vector2(-r * 0.14, r * 0.04), r * 0.14, Color.white)
+			_:
+				_disc(c, r, Color(0.85, 0.55, 0.05))
+				_disc(c, r * 0.84, Color(1.0, 0.8, 0.1))
+				_star(c, r * 0.6, Color(1.0, 0.95, 0.55))
 
 
 # Icone de cada cenario nos cartoes do menu (ou cadeado, se bloqueado)
@@ -725,11 +890,20 @@ class Stripe extends Control:
 				for i in n:
 					var rr: float = r2 * (1.0 if i % 2 == 0 else 0.72)
 					draw_circle(Vector2(i * r2 * 1.5, 0.0 if flip else h), rr, Color.white)
+			3:      # ondas com espuma
+				var n3 := int(w / (h * 1.6)) + 2
+				var y0: float = 0.0 if flip else h
+				var dy: float = -h * 0.3 if flip else h * 0.3
+				for i in n3:
+					draw_circle(Vector2(i * h * 1.6, y0), h * 1.08, Color.white)
+				for i in n3:
+					draw_circle(Vector2(i * h * 1.6 + h * 0.18, y0 + dy), h * 0.98, col)
 
 
 # Fileira de 3 estrelas
 class Stars extends Control:
 	var n := 0
+	var off := Color(1, 1, 1, 0.22)
 	func _draw() -> void:
 		var r := rect_size.y * 0.5
 		for i in 3:
@@ -738,7 +912,7 @@ class Stars extends Control:
 			for k in 10:
 				var a: float = -PI / 2.0 + k * PI / 5.0
 				pts.append(c + Vector2(cos(a), sin(a)) * (r if k % 2 == 0 else r * 0.45))
-			draw_colored_polygon(pts, Color(1.0, 0.82, 0.1) if i < n else Color(1, 1, 1, 0.22), PoolVector2Array(), null, null, true)
+			draw_colored_polygon(pts, Color(1.0, 0.82, 0.1) if i < n else off, PoolVector2Array(), null, null, true)
 
 
 var state := MENU
@@ -757,6 +931,21 @@ var owned := [true, false, false, false, false, false]
 var color_i := 0
 var model_i := 0     # modelo do veiculo escolhido
 var owned_m := [true]
+var rider: Spatial
+var arms := []
+var head: MeshInstance
+var head_meshes := []
+var cheer_t := 0.0
+var cheer_k := 0.0
+var burst: CPUParticles
+var hint2_lbl: Label
+var _xf_stack := []
+var sun_light: DirectionalLight
+var sun_mat: ShaderMaterial
+var pano_mat: ShaderMaterial
+var sun_texs := []
+var pano_texs := []
+var music: AudioStreamPlayer
 var _bm := 0         # modelo que esta sendo construido
 var pick_btns := []
 var credits := 0
@@ -778,6 +967,7 @@ var _font_data: DynamicFontData
 var _st: SurfaceTool
 var _xf := Transform()
 var _hq_min := 0.08   # caixas menores que isto ficam simples (retas)
+var _lod := 0        # distancia da peca ate a pista: 0 = perto (caprichada), 1 = meio, 2 = fundo (bem leve); -1 = objetos do jogo
 var _hq := 0         # capricho da malha: 0 = cenario (leve), 1 = rivais e objetos, 2 = veiculo do jogador
 var shadow_col := Color(0, 0, 0)
 var _sway := 0.0     # quanto a peca balanca com o vento (shader)
@@ -834,6 +1024,14 @@ var splash: Control
 var splash_tw: SceneTreeTween
 var logo_tex: Texture
 var hud_p1: Panel
+var hud_ci: Control
+var exit_btn: Button
+var sub_lbl: Label
+var menu_logo: Control
+var pick_row: Control
+var hint_box: Control
+var nav_t := 0.0
+var nav_dir := 0
 var hud_p2: Panel
 var theme_stars := []
 var color_btns := []
@@ -932,23 +1130,70 @@ func _tone(freqs: Array, dur: float, vol: float) -> AudioStreamSample:
 	return wav
 
 
+# som de um arquivo WAV da pasta do projeto (importado ou lido direto do disco)
+func _wav(path: String) -> AudioStream:
+	if ResourceLoader.exists(path):
+		var s = load(path)
+		if s is AudioStream:
+			return s
+	var f := File.new()
+	if f.file_exists(path) and f.open(path, File.READ) == OK:
+		var buf := f.get_buffer(f.get_len())
+		f.close()
+		if buf.size() > 44:
+			var w := AudioStreamSample.new()
+			w.format = AudioStreamSample.FORMAT_16_BITS
+			w.mix_rate = 22050
+			w.data = buf.subarray(44, buf.size() - 1)
+			return w
+	return null
+
+
+# cada jogo tem os seus efeitos (som_*.wav); sem os arquivos, usa bipes gerados por codigo
 func _make_sounds() -> void:
 	var defs := {
-		"coin": [[988.0, 1319.0], 0.16, 0.35], "bump": [[170.0, 110.0], 0.28, 0.6],
-		"turbo": [[440.0, 660.0, 880.0], 0.3, 0.4], "good": [[784.0, 988.0, 1175.0], 0.27, 0.4],
-		"win": [[523.0, 659.0, 784.0, 1047.0, 1047.0], 0.9, 0.45], "click": [[660.0], 0.08, 0.35],
-		"no": [[220.0, 196.0], 0.2, 0.4],
+		"coin": [[988.0, 1319.0], 0.16, 0.35, "moeda"], "bump": [[170.0, 110.0], 0.28, 0.6, "batida"],
+		"turbo": [[440.0, 660.0, 880.0], 0.3, 0.4, "turbo"], "good": [[784.0, 988.0, 1175.0], 0.27, 0.4, "bom"],
+		"win": [[523.0, 659.0, 784.0, 1047.0, 1047.0], 0.9, 0.45, "vitoria"], "click": [[660.0], 0.08, 0.35, "clique"],
+		"no": [[220.0, 196.0], 0.2, 0.4, "nao"], "cheer": [[523.0, 659.0, 784.0, 1047.0, 1319.0], 0.32, 0.35, "festa"],
+		"stunt": [[330.0, 494.0, 660.0], 0.3, 0.4, "manobra"], "shot": [[1400.0, 900.0], 0.12, 0.3, "tiro"],
 	}
 	for k in defs:
 		var p := AudioStreamPlayer.new()
 		var d: Array = defs[k]
-		p.stream = _tone(d[0], d[1], d[2])
+		var st := _wav("res://som_%s.wav" % d[3])
+		p.stream = st if st else _tone(d[0], d[1], d[2])
+		p.volume_db = -3.0
 		add_child(p)
 		_snd[k] = p
 
 
-# musiquinha alegre em loop, gerada por codigo (sem arquivo de audio)
+# trilha do jogo: res://musica.ogg (cada jogo tem a sua). Sem o arquivo, toca
+# uma musiquinha simples gerada por codigo.
 func _make_music() -> void:
+	music = AudioStreamPlayer.new()
+	music.volume_db = VOLUME_MUSICA
+	var st: AudioStream = null
+	if ResourceLoader.exists("res://musica.ogg"):
+		st = load("res://musica.ogg") as AudioStream
+	if st == null:
+		var f := File.new()
+		if f.file_exists("res://musica.ogg") and f.open("res://musica.ogg", File.READ) == OK:
+			var og := AudioStreamOGGVorbis.new()
+			og.data = f.get_buffer(f.get_len())
+			f.close()
+			st = og
+	if st is AudioStreamOGGVorbis:
+		st.loop = true
+	if st == null:
+		st = _music_fallback()
+		music.volume_db = -9.0
+	music.stream = st
+	add_child(music)
+	music.play()
+
+
+func _music_fallback() -> AudioStream:
 	var rate := 11025
 	var lead := [0, 4, 7, 12, 9, 7, 4, 7, 5, 9, 12, 14, 12, 9, 7, 4, 0, 4, 7, 12, 14, 16, 14, 12, 9, 12, 9, 7, 5, 7, 4, 2]
 	var bass := [0, 0, 5, 5, 0, 0, 5, 7]
@@ -978,11 +1223,7 @@ func _make_music() -> void:
 	wav.data = data
 	wav.loop_mode = AudioStreamSample.LOOP_FORWARD
 	wav.loop_end = n
-	var p := AudioStreamPlayer.new()
-	p.stream = wav
-	p.volume_db = -9.0
-	add_child(p)
-	p.play()
+	return wav
 
 
 func _play_snd(k: String, pitch := 1.0) -> void:
@@ -1016,11 +1257,11 @@ func _make_env() -> void:
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
-	var sun := DirectionalLight.new()
-	sun.rotation_degrees = Vector3(-50, -35, 0)
-	sun.light_energy = 0.62
-	sun.light_color = Color(1.0, 0.97, 0.9)
-	add_child(sun)
+	sun_light = DirectionalLight.new()
+	sun_light.rotation_degrees = Vector3(-50, -35, 0)
+	sun_light.light_energy = 0.62
+	sun_light.light_color = Color(1.0, 0.97, 0.9)
+	add_child(sun_light)
 	cam = Camera.new()
 	cam.fov = 62.0
 	# sol nitido: um quadro com textura de 256 px sempre no fundo do ceu,
@@ -1044,8 +1285,13 @@ void fragment() {
 """
 	var sm := ShaderMaterial.new()
 	sm.shader = ss
-	sm.set_shader_param("tex", _file_tex("res://sol.png", Texture.FLAG_MIPMAPS | Texture.FLAG_FILTER, "sun", 96))
+	# sol.png = astro principal do jogo; sol_1.png, sol_2.png = outros astros (lua, planeta...)
+	sun_texs = [_file_tex("res://sol.png", Texture.FLAG_MIPMAPS | Texture.FLAG_FILTER, "sun", 96)]
+	for k in [1, 2]:
+		sun_texs.append(_file_tex("res://sol_%d.png" % k, Texture.FLAG_MIPMAPS | Texture.FLAG_FILTER, "sun", 96) if ResourceLoader.exists("res://sol_%d.png" % k) else sun_texs[0])
+	sm.set_shader_param("tex", sun_texs[0])
 	sm.set_shader_param("dir", Vector3(0.62, 0.4, -1.0).normalized())
+	sun_mat = sm
 	var sun_q := MeshInstance.new()
 	sun_q.mesh = QuadMesh.new()
 	sun_q.material_override = sm
@@ -1053,6 +1299,50 @@ void fragment() {
 	sun_q.translation = Vector3(0, 0, -10)
 	sun_q.visible = not CEU_SIMPLES
 	cam.add_child(sun_q)
+	# painel do ceu: uma faixa em volta da camera com nuvens (ou estrelas) pintadas.
+	# 1 draw call, fica sempre no fundo e so pinta onde nao tem cenario na frente.
+	var ps := Shader.new()
+	ps.code = """shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_never, skip_vertex_transform;
+uniform sampler2D tex;
+uniform vec4 tint : hint_color = vec4(1.0);
+void vertex() {
+	VERTEX = (INV_CAMERA_MATRIX * vec4(VERTEX, 0.0)).xyz * 60.0;
+	vec4 p = PROJECTION_MATRIX * vec4(VERTEX, 1.0);
+	POSITION = vec4(p.xy, p.w * 0.9998, p.w);
+	UV.x += TIME * 0.0016;
+}
+void fragment() {
+	vec4 t = texture(tex, UV);
+	ALBEDO = t.rgb * tint.rgb;
+	ALPHA = t.a * tint.a;
+}
+"""
+	pano_mat = ShaderMaterial.new()
+	pano_mat.shader = ps
+	pano_mat.render_priority = 1
+	for k in 2:
+		pano_texs.append(_pano_tex("res://fundo_%d.png" % k))
+	pano_mat.set_shader_param("tex", pano_texs[0])
+	var pst := SurfaceTool.new()
+	pst.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pseg := 24
+	for k in pseg:
+		var a0: float = k * TAU / pseg
+		var a1: float = (k + 1) * TAU / pseg
+		var u0: float = k * 2.0 / pseg
+		var u1: float = (k + 1) * 2.0 / pseg
+		var quad := [[a0, 0.62, u0, 0.0], [a1, 0.62, u1, 0.0], [a1, -0.04, u1, 1.0], [a0, 0.62, u0, 0.0], [a1, -0.04, u1, 1.0], [a0, -0.04, u0, 1.0]]
+		for q in quad:
+			pst.add_uv(Vector2(q[2], q[3]))
+			pst.add_vertex(Vector3(cos(q[0]), q[1], sin(q[0])))
+	var pano := MeshInstance.new()
+	pano.mesh = pst.commit()
+	pano.material_override = pano_mat
+	pano.extra_cull_margin = 16000.0
+	pano.translation = Vector3(0, 0, -10)
+	pano.visible = not CEU_SIMPLES
+	cam.add_child(pano)
 	cam.near = 1.0
 	cam.far = VER_LONGE + 10.0
 	add_child(cam)
@@ -1069,18 +1359,39 @@ void fragment() {
 	sh.code = """shader_type spatial;
 render_mode vertex_lighting, specular_disabled;
 uniform sampler2D detail;
+uniform vec3 warm = vec3(1.1, 1.04, 0.93);
+uniform vec3 cool = vec3(0.76, 0.83, 1.02);
 varying vec2 wuv;
+varying vec2 wuv2;
+varying float wat;
+varying vec3 glow;
 void vertex() {
 	float w = UV.x;
 	wuv = VERTEX.xz * 0.085 + vec2(VERTEX.y * 0.1);
+	// o brilho da agua corre aqui no vertice: na Mali-450 a conta no pixel perde precisao
+	wuv2 = wuv * 1.9 + fract(TIME * vec2(0.06, 0.13));
+	wat = step(0.5, UV.y);
 	VERTEX.x += sin(TIME * 1.9 + VERTEX.z * 0.31 + VERTEX.y * 0.4) * w;
 	VERTEX.z += cos(TIME * 1.4 + VERTEX.x * 0.23) * w * 0.5;
-	if (UV.y > 0.5) {
-		COLOR.rgb += vec3(0.08) * sin(TIME * 2.2 + VERTEX.z * 0.35 + VERTEX.x * 0.12);
+	glow = COLOR.rgb * (1.0 - COLOR.a);
+	// luz "pintada": faces de cima quentes, de baixo frias, e a base das pecas mais escura
+	COLOR.rgb *= mix(cool, warm, NORMAL.y * 0.5 + 0.5);
+	if (VERTEX.y > 0.08) {
+		COLOR.rgb *= mix(0.72, 1.06, clamp(VERTEX.y * 0.2, 0.0, 1.0));
+	}
+	if (wat > 0.5) {
+		COLOR.rgb += vec3(0.07) * sin(TIME * 2.2 + VERTEX.z * 0.35 + VERTEX.x * 0.12);
 	}
 }
 void fragment() {
-	ALBEDO = COLOR.rgb * (0.78 + 0.44 * texture(detail, wuv).r);
+	float d = texture(detail, wuv).r;
+	vec3 c = COLOR.rgb * (0.76 + 0.48 * d);
+	if (wat > 0.5) {
+		float s = texture(detail, wuv2).r;
+		c += vec3(0.85, 0.95, 1.0) * smoothstep(0.56, 0.74, s * 0.55 + d * 0.5) * 0.5;
+	}
+	ALBEDO = c;
+	EMISSION = glow;
 	ROUGHNESS = 1.0;
 	SPECULAR = 0.0;
 }
@@ -1132,6 +1443,16 @@ void fragment() {
 	sparkle.initial_velocity = 7.0
 	sparkle.gravity = Vector3(0, -14, 0)
 	add_child(sparkle)
+
+	burst = _particles(28, 0.8, 1.3, Color(1.0, 0.9, 0.3), star_mat)
+	burst.one_shot = true
+	burst.explosiveness = 1.0
+	burst.spread = 180.0
+	burst.initial_velocity = 13.0
+	burst.gravity = Vector3(0, -8, 0)
+	burst.hue_variation = 1.0
+	burst.hue_variation_random = 1.0
+	add_child(burst)
 
 	confetti = CPUParticles.new()
 	var cm := CubeMesh.new()
@@ -1220,6 +1541,32 @@ func _make_tex(size: int, kind: String, flags: int) -> ImageTexture:
 	return tex
 
 
+# painel do ceu (nuvens / estrelas): se o arquivo nao existir, fica transparente
+func _pano_tex(path: String) -> Texture:
+	var img: Image = null
+	if ResourceLoader.exists(path):
+		var src = load(path)
+		if src is Texture:
+			img = src.get_data()
+	if img == null or img.is_compressed():
+		img = Image.new()
+		img.create(4, 4, false, Image.FORMAT_RGBA8)
+		img.fill(Color(1, 1, 1, 0))
+	var tex := ImageTexture.new()
+	tex.create_from_image(img, Texture.FLAG_FILTER | Texture.FLAG_REPEAT)
+	return tex
+
+
+# cor que brilha sozinha no cenario (neon, janelas acesas, lava...)
+func _neon(col: Color) -> Color:
+	return Color(col.r, col.g, col.b, 0.0)
+
+
+# copa / macico arredondado barato (para encher o fundo)
+func _blob(r: float, pos: Vector3, col: Color, sy := 0.8) -> void:
+	_ell(Vector3(r, r * sy, r), pos, col, 7, 4)
+
+
 # textura de um arquivo PNG da pasta do projeto; se nao existir, gera uma mais simples por codigo
 func _file_tex(path: String, flags: int, kind: String, size: int) -> Texture:
 	if ResourceLoader.exists(path):
@@ -1277,6 +1624,7 @@ func _begin() -> void:
 	_st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_xf = Transform()
 	_hq = 0
+	_lod = 0
 	_hq_min = 0.08
 
 
@@ -1334,7 +1682,7 @@ func _box(s: Vector3, pos: Vector3, col: Color, rot := Vector3()) -> void:
 	var h := s * 0.5
 	var lo := col.darkened(0.2) if s.y > 0.5 else col   # base mais escura = volume
 	var mn: float = min(s.x, min(s.y, s.z))
-	if _hq > 0 and mn >= _hq_min:      # pecas principais: cantos arredondados
+	if _hq > 0 and _lod <= 0 and mn >= _hq_min:      # pecas principais: cantos arredondados
 		_rbox(t, h, col, lo, min(0.05, mn * 0.3))
 		return
 	for ax in 3:
@@ -1402,8 +1750,12 @@ func _rbox(t: Transform, h: Vector3, col: Color, lo: Color, b: float) -> void:
 func _cyl(rt: float, rb: float, h: float, pos: Vector3, col: Color, rot := Vector3(), seg := 6) -> void:
 	if _hq == 2 and seg >= 6:
 		seg = int(min(seg * 2, 28))
-	elif _hq == 1 and seg >= 8:
+	elif _hq == 1 and seg >= 8 and _lod <= 0:
 		seg = int(min(seg + seg / 2, 20))
+	elif _lod == 1:
+		seg = int(min(seg, 8))
+	elif _lod == 2:
+		seg = int(min(seg, 5))
 	var t := _local(pos, rot)
 	var top: Vector3 = t.xform(Vector3(0, h * 0.5, 0))
 	var bot: Vector3 = t.xform(Vector3(0, -h * 0.5, 0))
@@ -1433,6 +1785,15 @@ func _ball(r: float, pos: Vector3, col: Color, seg := 8, rings := 5) -> void:
 	if _hq == 2:
 		seg = int(min(seg * 2, 24))
 		rings = int(min(rings * 2, 14))
+	elif _lod == 2:
+		seg = int(min(seg, 6))
+		rings = int(min(rings, 3))
+	elif _lod == 1:
+		seg = int(min(seg, 8))
+		rings = int(min(rings, 4))
+	elif _hq == 1 and _lod == 0:
+		seg += 2
+		rings += 1
 	elif _hq == 1:
 		seg += 4
 		rings += 2
@@ -1576,6 +1937,7 @@ func _mesh_of(key: String) -> Mesh:
 	if not _meshes.has(key):
 		_begin()
 		_hq = 1
+		_lod = -1
 		call("m_" + key)
 		_meshes[key] = _done()
 	return _meshes[key]
@@ -1631,10 +1993,48 @@ func _coin(d: float, l: float, y := 1.0) -> void:
 	_obj("coin", d, l, y, 0.9, gmat)
 
 
+# estrela de 5 pontas em relevo, de frente para o eixo Z
+func _star3d(r0: float, r1: float, thick: float, col: Color, z := 0.0) -> void:
+	var prof := []
+	for k in 10:
+		var a: float = PI * 0.5 + k * PI / 5.0
+		var r: float = r0 if k % 2 == 0 else r1
+		prof.append(Vector2(cos(a) * r, sin(a) * r))
+	_xf_push(Vector3(0, 0, z), Vector3(0, 90, 0))
+	_extrude(prof, thick, thick * 0.3, col)
+	_xf_pop()
+
+
+# o "dinheirinho" de cada jogo (COIN_KIND): moeda de corrida, cristal de energia, estrela ou perola
 func m_coin() -> void:
-	_cyl(0.62, 0.62, 0.1, Vector3(), Color(0.95, 0.68, 0.05), Vector3(90, 0, 0), 16)
-	_cyl(0.52, 0.52, 0.16, Vector3(), Color(1.0, 0.82, 0.12), Vector3(90, 0, 0), 16)
-	_cyl(0.3, 0.3, 0.2, Vector3(), Color(1.0, 0.94, 0.5), Vector3(90, 0, 0), 5)
+	match COIN_KIND:
+		1:      # cristal de energia com anel
+			var cy := Color(0.3, 1.0, 1.0)
+			_cyl(0.0, 0.4, 0.58, Vector3(0, 0.29, 0), cy, Vector3(), 6)
+			_cyl(0.4, 0.0, 0.58, Vector3(0, -0.29, 0), cy.darkened(0.18), Vector3(), 6)
+			_cyl(0.0, 0.2, 0.34, Vector3(0, 0.62, 0), Color.white, Vector3(0, 30, 0), 6)
+			for k in 6:
+				var a: float = k * TAU / 6.0
+				_box(Vector3(0.62, 0.07, 0.07), Vector3(cos(a) * 0.56, sin(a) * 0.56, 0), Color(1.0, 0.3, 0.85) if k % 2 == 0 else Color(1.0, 0.9, 0.3), Vector3(0, 0, a / DEG + 90.0))
+		2:      # estrela dourada gordinha
+			_star3d(0.68, 0.32, 0.26, Color(1.0, 0.78, 0.1))
+			_star3d(0.42, 0.2, 0.36, Color(1.0, 0.93, 0.45))
+			for sx in [-1.0, 1.0]:      # olhinhos dos dois lados
+				for sz in [-1.0, 1.0]:
+					_ball(0.05, Vector3(sx * 0.1, 0.04, sz * 0.19), Color(0.25, 0.14, 0.05), 5, 3)
+		3:      # concha aberta com perola
+			var pk := Color(1.0, 0.56, 0.62)
+			_ell(Vector3(0.62, 0.6, 0.12), Vector3(0, 0.06, 0.14), pk, 10, 5)
+			for k in 5:
+				var a2: float = (k - 2) * 0.42
+				_box(Vector3(0.07, 0.62, 0.07), Vector3(sin(a2) * 0.3, 0.1 + cos(a2) * 0.2, 0.04), pk.lightened(0.3), Vector3(0, 0, -a2 / DEG))
+			_ell(Vector3(0.6, 0.14, 0.36), Vector3(0, -0.48, -0.06), pk.darkened(0.12), 10, 4)
+			_ball(0.27, Vector3(0, -0.2, -0.12), Color(1.0, 0.98, 0.94), 10, 6)
+			_ball(0.07, Vector3(-0.08, -0.1, -0.33), Color.white, 5, 3)
+		_:      # moeda de corrida com estrela em relevo
+			_cyl(0.62, 0.62, 0.1, Vector3(), Color(0.95, 0.68, 0.05), Vector3(90, 0, 0), 16)
+			_cyl(0.52, 0.52, 0.16, Vector3(), Color(1.0, 0.82, 0.12), Vector3(90, 0, 0), 16)
+			_star3d(0.36, 0.16, 0.24, Color(1.0, 0.95, 0.55))
 
 
 func _build_world(i: int) -> void:
@@ -1648,7 +2048,15 @@ func _build_world(i: int) -> void:
 	var hor: Color = th.hor
 	var ground: Color = th.ground
 	shadow_col = ground.darkened(0.3)
-	hill_col = ground.darkened(0.12)
+	hill_col = th.get("hill", ground.darkened(0.12))
+	# clima do tema: dia, por do sol ou noite (luz mais fraca e neon aceso)
+	var night: float = th.get("night", 0.0)
+	env.ambient_light_color = Color(0.55, 0.57, 0.64).linear_interpolate(Color(0.3, 0.3, 0.55), night)
+	sun_light.light_energy = lerp(0.62, 0.3, night)
+	sun_light.light_color = th.get("light", Color(1.0, 0.97, 0.9))
+	sun_mat.set_shader_param("tex", sun_texs[int(th.get("sun", 0))])
+	pano_mat.set_shader_param("tex", pano_texs[int(th.get("pano", 0))])
+	pano_mat.set_shader_param("tint", th.get("ptint", Color.white))
 	if CEU_SIMPLES:
 		env.background_color = hor
 	else:
@@ -1656,7 +2064,7 @@ func _build_world(i: int) -> void:
 		sky.sky_horizon_color = hor
 		sky.ground_horizon_color = hor
 		sky.ground_bottom_color = ground
-	env.fog_color = hor
+	env.fog_color = th.get("fog", hor)
 
 	# enfeites pequenos dos dois lados
 	var small: Array = th.small
@@ -1674,7 +2082,7 @@ func _build_world(i: int) -> void:
 		if th.water and side2 < 0.0:
 			_item("boat", d, -(EDGE + 45.0 + randf() * 40.0), randf() * TAU)
 		else:
-			_item(big[randi() % big.size()], d, side2 * (EDGE + 45.0 + randf() * 20.0), randf() * TAU)
+			_item(big[randi() % big.size()], d, side2 * (EDGE + 45.0 + randf() * 20.0), _yaw(d) + (-PI * 0.5 if side2 < 0.0 else PI * 0.5) + rand_range(-0.35, 0.35))
 		side2 = -side2
 		d += 150.0
 	d = 0.0
@@ -1682,8 +2090,54 @@ func _build_world(i: int) -> void:
 		_item("hill", d + randf() * 30.0, 105.0 + randf() * 50.0, randf() * TAU)
 		if not th.water:
 			_item("hill", d + randf() * 30.0, -105.0 - randf() * 50.0, randf() * TAU)
-		_item("puff", d, rand_range(-110.0, 110.0), randf() * TAU)
+		if not th.has("nopuff"):
+			_item("puff", d, rand_range(-110.0, 110.0), randf() * TAU)
 		d += 65.0
+	# macicos de fundo (mata, predios, dunas...): baratos, enchem o cenario
+	if th.has("mass"):
+		d = -30.0
+		while d < LEVEL_LEN + 220.0:
+			for side in [-1.0, 1.0]:
+				if not (th.water and side < 0.0):
+					_item(th.mass, d + randf() * 9.0, side * (EDGE + SCENERY_OFF + th.get("massoff", 36.0) + randf() * 46.0), randf() * TAU)
+			d += th.get("massstep", 12.0)
+	# vida no cenario: pecas do tema viradas para a pista
+	var mid: Array = th.mid
+	var nm := 0
+	d = 16.0
+	while d < LEVEL_LEN + 150.0:
+		for side in [-1.0, 1.0]:
+			if th.water and side < 0.0:
+				var sea: Array = th.sea
+				_item(sea[nm % sea.size()], d + randf() * 15.0, -(EDGE + 30.0 + randf() * 26.0), randf() * TAU)
+			else:
+				_item(mid[(nm + (0 if side < 0.0 else 2)) % mid.size()], d + randf() * 8.0, side * (EDGE + SCENERY_OFF + th.get("midoff", 15.0) + randf() * th.get("midr", 20.0)),
+						_yaw(d) + (-PI * 0.5 if side < 0.0 else PI * 0.5) + rand_range(-0.4, 0.4))
+		nm += 1
+		d += 30.0
+	# torcida na beira da pista
+	d = 26.0 if not th.has("nocrowd") else LEVEL_LEN + 99.0
+	while d < LEVEL_LEN + 40.0:
+		var sd3 := -1.0 if randf() < 0.5 else 1.0
+		_item("crowd", d, sd3 * (ROAD_EDGE + 3.6), _yaw(d) + (-PI * 0.5 if sd3 < 0.0 else PI * 0.5))
+		d += 40.0 + randf() * 25.0
+	if th.has("bank"):      # pecas na margem do rio (pier, barquinhos, vitorias-regias...)
+		var bk: Array = th.bank
+		var nb := 0
+		d = 34.0
+		while d < LEVEL_LEN + 60.0:
+			var sb := -1.0 if nb % 2 == 0 else 1.0
+			_item(bk[nb % bk.size()], d + randf() * 8.0, sb * (ROAD_EDGE + 0.5), _yaw(d) + (-PI * 0.5 if sb < 0.0 else PI * 0.5))
+			nb += 1
+			d += 21.0
+	if not ROAD and th.get("ships", true):      # barcos navegando no rio
+		d = 130.0
+		while d < LEVEL_LEN - 120.0:
+			_item("ship", d, rand_range(-1.5, 1.5), _yaw(d))
+			d += 150.0 + randf() * 60.0
+	if th.has("peak"):
+		_item(th.peak, LEVEL_LEN * 0.35, 170.0, 0.0)
+		_item(th.peak, LEVEL_LEN * 0.8, -180.0, 0.0)
 	# bandeirolas e baloes na beira da pista (balancam com o vento)
 	d = 12.0
 	var n_dec := 0
@@ -1705,7 +2159,8 @@ func _build_world(i: int) -> void:
 	# funde tudo em blocos de 100 m (cada bloco = 1 draw call)
 	var g1 := [ground, ground.darkened(0.045)]
 	var g2 := [ground.darkened(0.045), ground]
-	var w1 := [Color(0.1, 0.55, 0.85), Color(0.13, 0.6, 0.9)]
+	var w1: Array = th.get("wcol", [Color(0.1, 0.55, 0.85), Color(0.13, 0.6, 0.9)])
+	var ocean: bool = th.get("ocean", false)
 	var c0 := -100.0
 	while c0 < LEVEL_LEN + 300.0:
 		var c1 := c0 + BLOCO
@@ -1714,11 +2169,15 @@ func _build_world(i: int) -> void:
 		_hq_min = 0.4
 		var shore := -EDGE - 22.0
 		# faixas distantes: mais baixas e sobrepostas, para nao aparecer emenda
-		_wat = 1.0 if th.water else 0.0
-		_strip(-420.0, -150.0, -0.2, w1 if th.water else g1, c0, c1, 20.0)
-		_wat = 0.0
-		_strip(150.0, 420.0, -0.2, g1, c0, c1, 20.0)
-		if th.water:
+		_wat = 1.0 if (th.water or ocean) else 0.0
+		_strip(-420.0, -150.0, -0.2, w1 if (th.water or ocean) else g1, c0, c1, 20.0)
+		_wat = 1.0 if ocean else 0.0
+		_strip(150.0, 420.0, -0.2, w1 if ocean else g1, c0, c1, 20.0)
+		if ocean:      # mar aberto dos dois lados
+			_strip(-156.0, -ROAD_EDGE, 0.0, w1, c0, c1, 5.0)
+			_strip(ROAD_EDGE, 156.0, 0.0, w1, c0, c1, 5.0)
+			_wat = 0.0
+		elif th.water:
 			_wat = 1.0
 			_strip(-156.0, shore, 0.0, w1, c0, c1, 5.0)
 			_wat = 0.0
@@ -1727,23 +2186,79 @@ func _build_world(i: int) -> void:
 		else:
 			_strip(-156.0, -60.0, 0.0, g2, c0, c1, 5.0)
 			_strip(-60.0, -ROAD_EDGE, 0.0, g1, c0, c1, 5.0)
-		_strip(ROAD_EDGE, 60.0, 0.0, g1, c0, c1, 5.0)
-		_strip(60.0, 156.0, 0.0, g2, c0, c1, 5.0)
+		if not ocean:
+			_strip(ROAD_EDGE, 60.0, 0.0, g1, c0, c1, 5.0)
+			_strip(60.0, 156.0, 0.0, g2, c0, c1, 5.0)
 		_center(c0, c1, ground)
+		if th.has("hedge"):
+			_hedge(c0, c1, th.hedge)
 		for it in items:
 			if it.d >= c0 and it.d < c1:
 				_xf = Transform(Basis(Vector3(0, it.yaw, 0)), _pos(it.d, it.lat))
 				_sway = 0.0
+				_lod = _item_lod(it)
 				call("p_" + it.name)
 		_sway = 0.0
 		_commit(world, smat)
 		c0 = c1
 
 
+# muralha de mata fechada nas duas margens: duas fileiras de copas facetadas.
+# Custa quase nada (menos de 2 mil vertices por bloco) e fecha o cenario como uma floresta.
+func _hedge_h(d: float, side: float, rank: int) -> float:
+	var v: float = sin(d * 12.9898 + side * 78.233 + rank * 37.7) * 43758.5453
+	return v - floor(v)
+
+
+func _hedge(c0: float, c1: float, spec: Array) -> void:
+	var lo: Color = spec[0]
+	var hi: Color = spec[1]
+	var hmin: float = spec[2]
+	var hmax: float = spec[3]
+	var off: float = spec[4] if spec.size() > 4 else 6.5
+	var step := 2.5
+	for side in [-1.0, 1.0]:
+		for rank in 2:
+			var l0: float = side * (ROAD_EDGE + off + rank * 6.5)
+			var l1: float = l0 + side * 1.6
+			var l2: float = l0 + side * 7.5
+			var ks: float = 1.0 + rank * 0.55
+			var d := c0
+			var n := int(round(c0 / step))
+			while d < c1 - 0.01:
+				var h0: float = (hmin + (hmax - hmin) * _hedge_h(d, side, rank)) * ks
+				var h1: float = (hmin + (hmax - hmin) * _hedge_h(d + step, side, rank)) * ks
+				var tint: float = 0.07 * ((n + rank) % 3) - rank * 0.1
+				var cb: Color = lo.darkened(0.25 + rank * 0.1)
+				var ct: Color = hi.lightened(tint) if tint > 0.0 else hi.darkened(-tint)
+				var a0 := _pos(d, l0, 0.0)
+				var a1 := _pos(d + step, l0, 0.0)
+				var t0 := _pos(d, l1, h0)
+				var t1 := _pos(d + step, l1, h1)
+				var b0 := _pos(d, l2, h0 * 0.5)
+				var b1 := _pos(d + step, l2, h1 * 0.5)
+				var nf := Vector3(-side * 0.75, 0.65, 0.0)
+				_tri_s(a0, a1, t0, nf, nf, nf, cb, cb, ct)
+				_tri_s(a1, t1, t0, nf, nf, nf, cb, ct, ct)
+				_tri_s(t0, t1, b0, Vector3.UP, Vector3.UP, Vector3.UP, ct, ct, lo)
+				_tri_s(t1, b1, b0, Vector3.UP, Vector3.UP, Vector3.UP, ct, lo, lo)
+				d += step
+				n += 1
+
+
+# quanto mais longe da pista, mais simples a peca (o detalhe fica onde a crianca olha)
+func _item_lod(it: Dictionary) -> int:
+	var al: float = abs(it.lat) - ROAD_EDGE
+	if it.name == THEMES[theme_i].get("mass", "") or it.name == "hill" or it.name == "puff" or al > 62.0:
+		return 2
+	return 0 if al < 9.0 else 1
+
+
 func _road(c0: float, c1: float) -> void:
-	var kerb := [Color(0.9, 0.15, 0.15), Color.white]
-	var asf := [Color(0.27, 0.27, 0.33), Color(0.277, 0.277, 0.337)]
-	var dash := [Color(0.92, 0.92, 0.95), asf[1]]
+	var th: Dictionary = THEMES[theme_i]
+	var kerb: Array = th.get("kerb", [Color(0.9, 0.15, 0.15), Color.white])
+	var asf: Array = th.get("asf", [Color(0.27, 0.27, 0.33), Color(0.277, 0.277, 0.337)])
+	var dash := [th.get("dash", Color(0.92, 0.92, 0.95)), asf[1]]
 	_strip(-ROAD_EDGE, -ROAD_EDGE + 0.8, 0.0, kerb, c0, c1, 5.0)
 	_strip(-ROAD_EDGE + 0.8, -2.3, 0.0, asf, c0, c1, 5.0)
 	_strip(-2.3, -2.1, 0.0, dash, c0, c1, 5.0)
@@ -1844,6 +2359,575 @@ func p_puff() -> void:
 
 
 # ---------------------------------------------------- objetos de cenario
+# ------------------------------------------------------- vida no cenario
+func _person(x: float, z: float, shirt: Color, sc := 1.0) -> void:
+	var skin: Color = [Color(1.0, 0.82, 0.64), Color(0.85, 0.62, 0.45), Color(0.55, 0.38, 0.26)][randi() % 3]
+	var hair: Color = [Color(0.2, 0.14, 0.1), Color(0.95, 0.8, 0.3), Color(0.5, 0.25, 0.1)][randi() % 3]
+	_sway = 0.0
+	var keep_lod := _lod
+	_lod = int(max(_lod, 1))
+	_cyl(0.17 * sc, 0.2 * sc, 0.55 * sc, Vector3(x, 0.28 * sc, z), Color(0.2, 0.25, 0.5), Vector3(), 6)
+	_sway = 0.05
+	_cyl(0.2 * sc, 0.23 * sc, 0.6 * sc, Vector3(x, 0.85 * sc, z), shirt, Vector3(), 8)
+	_ball(0.25 * sc, Vector3(x, 1.4 * sc, z), skin, 8, 5)
+	_cyl(0.17 * sc, 0.26 * sc, 0.14 * sc, Vector3(x, 1.6 * sc, z + 0.03), hair, Vector3(), 8)
+	_sway = 0.11
+	for sx in [-1.0, 1.0]:
+		_box(Vector3(0.11, 0.55, 0.11) * sc, Vector3(x + sx * 0.33 * sc, 1.4 * sc, z), shirt, Vector3(0, 0, sx * -24))
+		_ball(0.08 * sc, Vector3(x + sx * 0.44 * sc, 1.68 * sc, z), skin, 5, 3)
+	_sway = 0.0
+	_lod = keep_lod
+
+
+func p_crowd() -> void:
+	_shadow(2.6)
+	_box(Vector3(5.2, 0.14, 0.12), Vector3(0, 0.75, -0.75), Color.white)
+	_box(Vector3(5.2, 0.14, 0.12), Vector3(0, 0.4, -0.75), Color(0.9, 0.2, 0.2))
+	for k in 3:
+		_box(Vector3(0.14, 0.85, 0.14), Vector3(-2.5 + k * 2.5, 0.42, -0.75), Color.white)
+	var shirts := [Color(1.0, 0.3, 0.3), Color(0.2, 0.6, 1.0), Color(1.0, 0.85, 0.2), Color(0.3, 0.8, 0.4), Color(1.0, 0.5, 0.8), Color(0.6, 0.4, 1.0)]
+	for k in 3:
+		_person(-1.7 + k * 1.5, rand_range(-0.1, 0.4), shirts[randi() % 6], rand_range(0.8, 1.1))
+	_cyl(0.03, 0.03, 2.4, Vector3(2.5, 1.2, 0.1), Color(0.8, 0.8, 0.85), Vector3(), 4)
+	_sway = 0.12
+	_box(Vector3(0.9, 0.55, 0.04), Vector3(2.98, 2.1, 0.1), shirts[randi() % 6])
+	_sway = 0.0
+
+
+func p_ship() -> void:
+	var wood := Color(0.55, 0.34, 0.16)
+	_extrude([Vector2(-4.2, 1.5), Vector2(-3.0, 0.15), Vector2(3.0, 0.15), Vector2(4.2, 1.5), Vector2(3.4, 0.95), Vector2(-3.4, 0.95)], 1.7, 0.5, wood)
+	_box(Vector3(1.3, 0.08, 5.6), Vector3(0, 0.9, 0), wood.lightened(0.2))
+	_cyl(0.08, 0.1, 4.6, Vector3(0, 3.1, 0), wood.darkened(0.2), Vector3(), 6)
+	_sway = 0.05
+	for k in 5:
+		_box(Vector3(0.72, 2.6, 0.06), Vector3(-1.44 + k * 0.72, 3.6, -0.15), Color(0.9, 0.2, 0.2) if k % 2 == 0 else Color(0.96, 0.94, 0.86))
+	_sway = 0.0
+	_box(Vector3(3.8, 0.1, 0.1), Vector3(0, 4.95, -0.1), wood.darkened(0.2))
+	for k in 5:      # escudos na borda
+		for sx in [-1.0, 1.0]:
+			_cyl(0.32, 0.32, 0.08, Vector3(sx * 0.86, 1.05, -2.0 + k * 1.0), [Color(0.9, 0.2, 0.2), Color(1.0, 0.85, 0.2), Color(0.2, 0.5, 0.9)][k % 3], Vector3(0, 0, 90), 8)
+	_person(0.0, 1.6, Color(0.3, 0.6, 0.9), 0.9)
+	_cyl(2.2, 2.2, 0.03, Vector3(0, 0.04, 4.4), Color(0.75, 0.9, 1.0), Vector3(), 8)      # espuma atras
+
+
+func p_fuji() -> void:
+	_cyl(9.0, 70.0, 52.0, Vector3(0, 26, 0), Color(0.45, 0.55, 0.75), Vector3(), 14)
+	_cyl(2.0, 17.0, 12.0, Vector3(0, 47, 0), Color(0.97, 0.98, 1.0), Vector3(), 14)
+
+
+# ---- praia
+func p_kiosk() -> void:
+	_shadow(3.4)
+	var wood := Color(0.6, 0.4, 0.2)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_cyl(0.12, 0.12, 2.6, Vector3(sx * 1.6, 1.3, sz * 1.2), wood, Vector3(), 6)
+	_box(Vector3(3.6, 1.0, 0.5), Vector3(0, 0.5, -1.3), Color(0.2, 0.75, 0.8))
+	_box(Vector3(3.8, 0.1, 0.8), Vector3(0, 1.05, -1.3), wood.lightened(0.25))
+	_cyl(0.3, 3.2, 1.5, Vector3(0, 3.3, 0), Color(0.85, 0.7, 0.35), Vector3(), 10)
+	_box(Vector3(1.8, 0.5, 0.08), Vector3(0, 2.3, -1.36), Color(1.0, 0.85, 0.2))
+	for k in 3:
+		_ball(0.18, Vector3(-0.9 + k * 0.9, 1.28, -1.3), [Color(1.0, 0.5, 0.1), Color(0.3, 0.8, 0.3), Color(1.0, 0.3, 0.4)][k], 8, 5)
+		_cyl(0.22, 0.22, 0.6, Vector3(-1.1 + k * 1.1, 0.3, -2.3), wood, Vector3(), 8)
+	_person(0.3, -0.3, Color(1.0, 0.4, 0.6))
+
+
+func p_surf() -> void:
+	_shadow(1.6)
+	var cs := [Color(1.0, 0.35, 0.3), Color(0.2, 0.7, 1.0), Color(1.0, 0.85, 0.2)]
+	for k in 3:
+		_ell(Vector3(0.36, 1.35, 0.07), Vector3(-0.9 + k * 0.9, 1.25, 0), cs[k], 10, 6, Vector3(-8, 0, -6 + k * 6))
+		_ell(Vector3(0.09, 1.2, 0.075), Vector3(-0.9 + k * 0.9, 1.25, 0), Color.white, 6, 6, Vector3(-8, 0, -6 + k * 6))
+	_box(Vector3(2.8, 0.1, 0.1), Vector3(0, 0.9, 0.25), Color(0.6, 0.4, 0.2))
+
+
+func p_lifeguard() -> void:
+	_shadow(2.4)
+	var wood := Color(0.92, 0.9, 0.85)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_cyl(0.1, 0.1, 2.6, Vector3(sx * 1.1, 1.3, sz * 1.1), wood, Vector3(0, 0, sx * -6), 6)
+	_box(Vector3(3.0, 0.16, 3.0), Vector3(0, 2.6, 0), wood)
+	_box(Vector3(2.0, 1.5, 1.8), Vector3(0, 3.4, 0.3), Color(1.0, 0.3, 0.25))
+	_box(Vector3(1.0, 0.7, 0.06), Vector3(0, 3.5, -0.62), Color(0.5, 0.85, 1.0))
+	_extrude([Vector2(-1.2, 4.15), Vector2(0.3, 4.9), Vector2(1.5, 4.15)], 2.5, 0.0, Color.white)
+	_box(Vector3(0.1, 2.9, 0.1), Vector3(0, 1.3, -1.9), wood, Vector3(-25, 0, 0))
+	_cyl(0.03, 0.03, 1.6, Vector3(1.3, 5.0, 0), Color(0.8, 0.8, 0.85), Vector3(), 4)
+	_sway = 0.1
+	_box(Vector3(0.8, 0.5, 0.04), Vector3(1.72, 5.5, 0), Color(1.0, 0.2, 0.2))
+	_sway = 0.0
+	_person(-0.7, -0.9, Color(1.0, 0.2, 0.2), 0.95)
+	for k in 2:
+		_torus_flat(0.42, Vector3(1.05, 3.2 + k * 0.0, -0.64 - k * 0.0), Color(1.0, 0.45, 0.1))
+
+
+func p_chairs() -> void:
+	_shadow(2.2)
+	for k in 2:
+		var x: float = -1.0 + k * 2.0
+		var col: Color = [Color(0.2, 0.7, 1.0), Color(1.0, 0.5, 0.2)][k]
+		_box(Vector3(0.8, 0.08, 1.6), Vector3(x, 0.4, 0.2), col)
+		_box(Vector3(0.8, 0.08, 1.0), Vector3(x, 0.8, 1.2), col, Vector3(55, 0, 0))
+		for sz in [-0.4, 0.8]:
+			_box(Vector3(0.7, 0.36, 0.06), Vector3(x, 0.2, sz), Color.white)
+	_cyl(0.04, 0.04, 2.6, Vector3(0, 1.3, 0.9), Color.white, Vector3(), 5)
+	_cyl(0.05, 1.7, 0.6, Vector3(0, 2.6, 0.9), Color(1.0, 0.85, 0.2), Vector3(), 10)
+	_box(Vector3(0.5, 0.4, 0.4), Vector3(0, 0.2, -0.6), Color(0.9, 0.2, 0.2))
+	_person(1.0, 0.1, Color(0.3, 0.8, 0.5), 0.8)
+
+
+func p_dolphin() -> void:
+	var g := Color(0.35, 0.55, 0.75)
+	_cyl(1.6, 1.6, 0.04, Vector3(0, 0.06, 0), Color(0.85, 0.95, 1.0), Vector3(), 10)
+	_ell(Vector3(0.42, 0.45, 1.35), Vector3(0, 1.3, 0), g, 10, 7, Vector3(-35, 0, 0))
+	_ell(Vector3(0.3, 0.26, 0.8), Vector3(0, 1.1, 0.05), Color(0.92, 0.95, 1.0), 8, 6, Vector3(-35, 0, 0))
+	_ell(Vector3(0.14, 0.12, 0.45), Vector3(0, 2.15, -1.2), g, 8, 5, Vector3(-35, 0, 0))
+	_extrude([Vector2(-0.1, 1.6), Vector2(0.3, 2.2), Vector2(0.5, 2.1), Vector2(0.45, 1.5)], 0.08, 0.02, g.darkened(0.15))
+	_box(Vector3(0.9, 0.06, 0.4), Vector3(0, 0.45, 1.15), g.darkened(0.15), Vector3(-35, 0, 0))
+	for sx in [-1.0, 1.0]:
+		_ball(0.05, Vector3(sx * 0.3, 1.75, -0.85), Color(0.1, 0.1, 0.15), 6, 4)
+		_ball(0.12, Vector3(sx * 0.9, 0.3, 0.5), Color.white, 6, 4)
+
+
+# ---- egito
+func p_tent() -> void:
+	_shadow(3.2)
+	for k in 6:
+		var a: float = k * TAU / 6.0
+		_xf_push(Vector3(), Vector3(0, a / DEG, 0))
+		_extrude([Vector2(0.0, 2.9), Vector2(2.5, 0.0), Vector2(2.2, 0.0)], 2.6, 0.0, Color(0.95, 0.9, 0.78) if k % 2 == 0 else Color(0.8, 0.25, 0.2))
+		_xf_pop()
+	_cyl(0.05, 0.05, 1.0, Vector3(0, 3.3, 0), Color(0.5, 0.35, 0.2), Vector3(), 4)
+	_sway = 0.1
+	_box(Vector3(0.7, 0.4, 0.04), Vector3(0.38, 3.6, 0), Color(1.0, 0.8, 0.2))
+	_sway = 0.0
+	_box(Vector3(2.4, 0.05, 1.8), Vector3(0, 0.04, -3.0), Color(0.75, 0.2, 0.25))
+	_box(Vector3(2.0, 0.06, 1.4), Vector3(0, 0.05, -3.0), Color(0.95, 0.8, 0.4))
+	for k in 3:
+		_ell(Vector3(0.3, 0.42, 0.3), Vector3(1.9 + k * 0.5, 0.42, -1.8 - k * 0.3), Color(0.8, 0.5, 0.3), 8, 6)
+	_person(-0.6, -2.9, Color(0.95, 0.95, 0.9), 0.95)
+
+
+func p_camel() -> void:
+	_shadow(2.0)
+	var c := Color(0.82, 0.62, 0.36)
+	_ell(Vector3(0.65, 0.7, 1.4), Vector3(0, 1.9, 0), c, 10, 7)
+	_ell(Vector3(0.45, 0.55, 0.5), Vector3(0, 2.6, 0.1), c.lightened(0.08), 8, 6)
+	_cyl(0.2, 0.3, 1.5, Vector3(0, 2.6, -1.5), c, Vector3(-38, 0, 0), 8)
+	_ell(Vector3(0.26, 0.26, 0.48), Vector3(0, 3.25, -2.15), c, 8, 6)
+	for sx in [-1.0, 1.0]:
+		_ball(0.05, Vector3(sx * 0.2, 3.35, -2.35), Color(0.1, 0.1, 0.1), 6, 4)
+		for sz in [-0.9, 0.9]:
+			_cyl(0.14, 0.11, 1.5, Vector3(sx * 0.4, 0.75, sz), c.darkened(0.1), Vector3(), 6)
+	_box(Vector3(1.4, 0.08, 1.2), Vector3(0, 2.62, 0.1), Color(0.8, 0.2, 0.25))
+	_box(Vector3(1.44, 0.1, 0.3), Vector3(0, 2.63, 0.1), Color(1.0, 0.85, 0.2))
+
+
+func p_sphinx() -> void:
+	_shadow(5.0)
+	var c := Color(0.9, 0.75, 0.45)
+	_box(Vector3(4.0, 0.6, 9.0), Vector3(0, 0.3, 0), c.darkened(0.12))
+	_extrude([Vector2(-1.5, 0.6), Vector2(-1.6, 2.4), Vector2(-0.6, 2.9), Vector2(3.0, 2.6), Vector2(4.0, 1.6), Vector2(4.1, 0.6)], 2.6, 0.5, c)
+	for sx in [-1.0, 1.0]:
+		_extrude([Vector2(-4.2, 0.6), Vector2(-4.2, 1.2), Vector2(-3.8, 1.4), Vector2(-1.2, 1.4), Vector2(-1.2, 0.6)], 0.8, 0.2, c, Vector3(sx * 0.95, 0, 0))
+	_ball(1.0, Vector3(0, 4.0, -1.5), c, 12, 8)
+	_extrude([Vector2(-2.2, 2.6), Vector2(-2.3, 4.6), Vector2(-1.4, 5.2), Vector2(-0.6, 4.9), Vector2(-0.3, 2.6)], 2.7, 0.3, Color(0.2, 0.45, 0.8))
+	for k in 4:
+		_box(Vector3(2.74, 0.14, 0.9), Vector3(0, 3.0 + k * 0.5, -1.05), Color(1.0, 0.82, 0.2))
+	_box(Vector3(0.3, 0.9, 0.3), Vector3(0, 2.9, -2.45), Color(0.2, 0.45, 0.8))
+	for sx in [-1.0, 1.0]:
+		_ell(Vector3(0.16, 0.1, 0.06), Vector3(sx * 0.38, 4.15, -2.42), Color(0.15, 0.1, 0.1), 6, 4)
+
+
+func p_pharaoh() -> void:
+	_shadow(3.0)
+	var c := Color(0.86, 0.7, 0.42)
+	_box(Vector3(3.2, 0.7, 3.6), Vector3(0, 0.35, 0), c.darkened(0.15))
+	_box(Vector3(2.4, 3.6, 1.0), Vector3(0, 2.5, 1.1), c.darkened(0.08))
+	_box(Vector3(2.0, 1.0, 2.2), Vector3(0, 1.2, 0.0), c)
+	_box(Vector3(1.9, 1.6, 0.9), Vector3(0, 1.5, -1.2), c)
+	_extrude([Vector2(-0.4, 1.7), Vector2(-0.5, 3.9), Vector2(0.5, 3.9), Vector2(0.6, 1.7)], 1.9, 0.3, c)
+	_ball(0.72, Vector3(0, 4.6, 0.05), c, 10, 7)
+	_extrude([Vector2(-0.55, 3.8), Vector2(-0.7, 5.2), Vector2(0.0, 5.6), Vector2(0.7, 5.1), Vector2(0.6, 3.8)], 1.8, 0.25, Color(0.2, 0.45, 0.8))
+	for k in 3:
+		_box(Vector3(1.84, 0.12, 1.3), Vector3(0, 4.1 + k * 0.45, 0.05), Color(1.0, 0.82, 0.2))
+	_cyl(0.3, 0.42, 0.9, Vector3(0, 5.9, 0.1), Color(1.0, 0.82, 0.2), Vector3(), 8)
+
+
+# ---- roma
+func p_temple() -> void:
+	_shadow(6.0)
+	var m := Color(0.93, 0.92, 0.88)
+	_box(Vector3(8.4, 0.4, 6.4), Vector3(0, 0.2, 0), m.darkened(0.12))
+	_box(Vector3(7.6, 0.4, 5.6), Vector3(0, 0.6, 0), m)
+	for k in 5:
+		for sz in [-2.3, 2.3]:
+			_cyl(0.3, 0.36, 3.6, Vector3(-3.2 + k * 1.6, 2.6, sz), m, Vector3(), 10)
+			_box(Vector3(0.9, 0.2, 0.9), Vector3(-3.2 + k * 1.6, 4.5, sz), m)
+	_box(Vector3(5.6, 3.4, 3.0), Vector3(0, 2.5, 0.3), m.darkened(0.06))
+	_box(Vector3(1.2, 2.4, 0.1), Vector3(0, 2.0, -1.24), Color(0.45, 0.28, 0.15))
+	_box(Vector3(7.8, 0.5, 5.6), Vector3(0, 4.85, 0), m)
+	_xf_push(Vector3(), Vector3(0, 90, 0))
+	_extrude([Vector2(-3.0, 5.1), Vector2(0.0, 6.6), Vector2(3.0, 5.1)], 7.8, 0.0, Color(0.8, 0.35, 0.25))
+	_xf_pop()
+	_extrude([Vector2(-3.4, 5.1), Vector2(0.0, 6.3), Vector2(3.4, 5.1)], 0.2, 0.0, m, Vector3(), Vector3(0, 90, 0))
+
+
+func p_statue() -> void:
+	_shadow(1.6)
+	var m := Color(0.95, 0.94, 0.9)
+	_box(Vector3(1.6, 0.3, 1.6), Vector3(0, 0.15, 0), m.darkened(0.15))
+	_box(Vector3(1.1, 1.6, 1.1), Vector3(0, 1.1, 0), m)
+	_box(Vector3(1.4, 0.2, 1.4), Vector3(0, 2.0, 0), m.darkened(0.08))
+	_cyl(0.3, 0.5, 1.9, Vector3(0, 3.05, 0), m, Vector3(), 10)
+	_ball(0.34, Vector3(0, 4.35, 0), m, 10, 6)
+	_box(Vector3(0.2, 1.1, 0.2), Vector3(0.55, 4.2, -0.1), m, Vector3(0, 0, -35))
+	_box(Vector3(0.2, 0.9, 0.2), Vector3(-0.45, 3.4, -0.2), m, Vector3(30, 0, 10))
+	_cyl(0.36, 0.36, 0.1, Vector3(0, 4.55, 0), Color(0.35, 0.65, 0.3), Vector3(10, 0, 0), 10)
+	_box(Vector3(1.0, 0.5, 0.06), Vector3(0, 1.1, -0.57), Color(0.8, 0.2, 0.2))
+
+
+func p_aqueduct() -> void:
+	_shadow(6.0)
+	var m := Color(0.85, 0.8, 0.7)
+	for k in 4:
+		_box(Vector3(1.2, 5.0, 1.6), Vector3(-6.0 + k * 4.0, 2.5, 0), m)
+		_box(Vector3(1.5, 0.3, 1.9), Vector3(-6.0 + k * 4.0, 4.0, 0), m.darkened(0.1))
+	for k in 3:
+		for j in 5:      # arcos de pedra
+			var a: float = PI * (j + 0.5) / 5.0
+			_box(Vector3(0.9, 0.5, 1.6), Vector3(-4.0 + k * 4.0 + cos(a) * 1.5, 4.1 + sin(a) * 1.3, 0), m.lightened(0.06), Vector3(0, 0, a / DEG + 90.0))
+	_box(Vector3(13.6, 0.9, 1.8), Vector3(0, 5.9, 0), m)
+	_wat = 1.0
+	_box(Vector3(13.2, 0.1, 0.9), Vector3(0, 6.38, 0), Color(0.3, 0.65, 0.95))
+	_wat = 0.0
+
+
+func p_fountain() -> void:
+	_shadow(3.2)
+	var m := Color(0.92, 0.9, 0.86)
+	_cyl(2.6, 2.8, 0.7, Vector3(0, 0.35, 0), m, Vector3(), 14)
+	_wat = 1.0
+	_cyl(2.3, 2.3, 0.1, Vector3(0, 0.68, 0), Color(0.3, 0.68, 0.98), Vector3(), 14)
+	_wat = 0.0
+	_cyl(0.3, 0.45, 2.0, Vector3(0, 1.6, 0), m, Vector3(), 10)
+	_cyl(1.3, 0.4, 0.4, Vector3(0, 2.7, 0), m, Vector3(), 12)
+	_wat = 1.0
+	_cyl(1.15, 1.15, 0.08, Vector3(0, 2.9, 0), Color(0.3, 0.68, 0.98), Vector3(), 12)
+	_wat = 0.0
+	_cyl(0.12, 0.2, 0.9, Vector3(0, 3.3, 0), m, Vector3(), 8)
+	_sway = 0.04
+	_ball(0.35, Vector3(0, 3.95, 0), Color(0.75, 0.92, 1.0), 8, 5)
+	for k in 6:
+		var a: float = k * TAU / 6.0
+		_ball(0.14, Vector3(cos(a) * 0.8, 3.4, sin(a) * 0.8), Color(0.75, 0.92, 1.0), 6, 4)
+	_sway = 0.0
+	_person(3.4, 0.3, Color(0.95, 0.95, 0.95))
+	_person(-3.3, -0.6, Color(0.8, 0.25, 0.25), 0.9)
+
+
+# ---- castelo: vila medieval
+func p_hut() -> void:
+	_shadow(4.0)
+	var wall := Color(0.9, 0.84, 0.7)
+	var wood := Color(0.42, 0.28, 0.15)
+	var straw := Color(0.82, 0.68, 0.32)
+	_box(Vector3(4.6, 2.4, 3.6), Vector3(0, 1.2, 0), wall)
+	for sx in [-2.3, 0.0, 2.3]:
+		_box(Vector3(0.2, 2.5, 0.12), Vector3(sx, 1.25, -1.81), wood)
+	_box(Vector3(4.7, 0.2, 0.12), Vector3(0, 2.35, -1.81), wood)
+	_box(Vector3(2.4, 0.16, 0.12), Vector3(-1.15, 1.2, -1.82), wood, Vector3(0, 0, 42))
+	_box(Vector3(1.0, 1.8, 0.1), Vector3(1.15, 0.9, -1.84), wood.darkened(0.2))
+	_box(Vector3(0.7, 0.6, 0.08), Vector3(-1.15, 1.5, -1.9), Color(0.5, 0.8, 1.0))
+	_xf_push(Vector3(), Vector3(0, 90, 0))
+	_extrude([Vector2(-2.6, 2.2), Vector2(-2.3, 2.7), Vector2(0.0, 4.6), Vector2(2.3, 2.7), Vector2(2.6, 2.2)], 5.4, 0.25, straw)
+	_xf_pop()
+	_box(Vector3(0.6, 1.4, 0.6), Vector3(1.3, 4.1, 0.6), Color(0.6, 0.58, 0.55))
+	_sway = 0.12
+	_ball(0.4, Vector3(1.3, 5.2, 0.6), Color(0.9, 0.9, 0.92), 8, 5)
+	_ball(0.55, Vector3(1.5, 6.0, 0.7), Color(0.9, 0.9, 0.92), 8, 5)
+	_sway = 0.0
+	for k in 5:      # cerquinha
+		_box(Vector3(0.12, 0.8, 0.12), Vector3(-3.4 + k * 0.0, 0.4, -3.0 + k * 1.2), wood)
+	_box(Vector3(0.08, 0.1, 5.0), Vector3(-3.4, 0.6, -0.6), wood)
+	_cyl(0.5, 0.5, 0.9, Vector3(2.9, 0.45, -1.4), wood.lightened(0.15), Vector3(), 10)
+	_person(-1.6, -2.8, Color(0.55, 0.4, 0.25), 0.95)
+
+
+func p_windmill() -> void:
+	_shadow(3.5)
+	var st := Color(0.78, 0.76, 0.72)
+	_cyl(1.5, 2.3, 6.0, Vector3(0, 3.0, 0), st, Vector3(), 12)
+	_cyl(0.0, 1.9, 1.8, Vector3(0, 6.9, 0), Color(0.7, 0.3, 0.2), Vector3(), 12)
+	_box(Vector3(0.9, 1.6, 0.1), Vector3(0, 0.8, -2.25), Color(0.42, 0.28, 0.15))
+	_box(Vector3(0.6, 0.6, 0.1), Vector3(0, 3.6, -1.9), Color(0.5, 0.8, 1.0))
+	_cyl(0.16, 0.16, 1.0, Vector3(0, 5.6, -1.9), Color(0.42, 0.28, 0.15), Vector3(90, 0, 0), 6)
+	_sway = 0.06
+	for k in 4:
+		_xf_push(Vector3(0, 5.6, -2.4), Vector3(0, 0, k * 90.0 + 20.0))
+		_box(Vector3(0.14, 3.8, 0.1), Vector3(0, 1.9, 0), Color(0.42, 0.28, 0.15))
+		_box(Vector3(1.0, 2.8, 0.05), Vector3(0.5, 2.3, 0), Color(0.96, 0.93, 0.85))
+		_xf_pop()
+	_sway = 0.0
+
+
+func p_wtower() -> void:
+	_shadow(4.0)
+	var wood := Color(0.5, 0.33, 0.17)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_cyl(0.16, 0.2, 6.0, Vector3(sx * 1.2, 3.0, sz * 1.2), wood, Vector3(0, 0, sx * -4), 6)
+		_box(Vector3(0.1, 3.6, 0.1), Vector3(0, 2.4, sx * 1.25), wood.darkened(0.15), Vector3(0, 0, sx * 38))
+	_box(Vector3(3.4, 0.2, 3.4), Vector3(0, 5.2, 0), wood.lightened(0.1))
+	for sx in [-1.0, 1.0]:
+		_box(Vector3(0.12, 0.9, 3.4), Vector3(sx * 1.64, 5.75, 0), wood)
+		_box(Vector3(3.4, 0.9, 0.12), Vector3(0, 5.75, sx * 1.64), wood)
+	_cyl(0.0, 2.8, 1.6, Vector3(0, 7.7, 0), Color(0.82, 0.68, 0.32), Vector3(0, 45, 0), 4)
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_cyl(0.07, 0.07, 1.4, Vector3(sx * 1.5, 6.3, sz * 1.5), wood, Vector3(), 4)
+	_person(0.2, -0.4, Color(0.6, 0.62, 0.68), 0.9)
+	_sway = 0.12
+	_box(Vector3(0.9, 1.4, 0.05), Vector3(0, 4.3, -1.72), Color(0.8, 0.15, 0.15))
+	_box(Vector3(0.5, 0.5, 0.06), Vector3(0, 4.5, -1.74), Color(1.0, 0.85, 0.2))
+	_sway = 0.0
+	for k in 9:      # palicada de troncos pontudos
+		var x: float = 2.4 + k * 0.62
+		_cyl(0.26, 0.28, 2.4, Vector3(x, 1.2, -0.4), wood if k % 2 == 0 else wood.lightened(0.08), Vector3(), 6)
+		_cyl(0.0, 0.26, 0.5, Vector3(x, 2.65, -0.4), wood.lightened(0.15), Vector3(), 6)
+	_box(Vector3(5.4, 0.14, 0.1), Vector3(4.9, 1.7, -0.7), wood.darkened(0.2))
+
+
+func p_tentm() -> void:
+	_shadow(3.2)
+	var a_col: Color = [Color(0.85, 0.2, 0.2), Color(0.2, 0.4, 0.85), Color(0.2, 0.65, 0.35)][randi() % 3]
+	for k in 8:
+		var a: float = k * TAU / 8.0
+		_box(Vector3(1.75, 2.0, 0.08), Vector3(cos(a) * 2.1, 1.0, sin(a) * 2.1), a_col if k % 2 == 0 else Color(0.97, 0.95, 0.88), Vector3(0, 90.0 - a / DEG, 0))
+	_cyl(0.0, 2.6, 1.9, Vector3(0, 2.95, 0), a_col, Vector3(), 8)
+	_cyl(2.62, 2.62, 0.25, Vector3(0, 2.05, 0), Color(1.0, 0.85, 0.2), Vector3(), 8)
+	_cyl(0.04, 0.04, 1.2, Vector3(0, 4.4, 0), Color(0.5, 0.35, 0.2), Vector3(), 4)
+	_sway = 0.12
+	_extrude([Vector2(0.0, 4.5), Vector2(0.0, 5.0), Vector2(1.2, 4.75)], 0.04, 0.0, Color(1.0, 0.85, 0.2), Vector3(), Vector3(0, 90, 0))
+	_sway = 0.0
+	_box(Vector3(2.2, 0.1, 0.1), Vector3(3.6, 1.3, -0.4), Color(0.5, 0.33, 0.17))
+	for k in 3:      # escudos e lancas
+		_cyl(0.42, 0.42, 0.1, Vector3(2.9 + k * 0.7, 0.9, -0.5), [Color(0.85, 0.2, 0.2), Color(1.0, 0.85, 0.2), Color(0.2, 0.4, 0.85)][k], Vector3(80, 0, 0), 10)
+		_cyl(0.12, 0.12, 0.14, Vector3(2.9 + k * 0.7, 0.9, -0.56), Color(0.8, 0.8, 0.85), Vector3(80, 0, 0), 8)
+		_cyl(0.03, 0.03, 2.6, Vector3(2.6 + k * 0.7, 1.3, -0.3), Color(0.5, 0.33, 0.17), Vector3(8, 0, 0), 4)
+	for sx in [2.5, 4.7]:
+		_cyl(0.06, 0.06, 1.3, Vector3(sx, 0.65, -0.4), Color(0.5, 0.33, 0.17), Vector3(), 5)
+
+
+func p_hay() -> void:
+	_shadow(3.0)
+	var straw := Color(0.9, 0.75, 0.3)
+	var wood := Color(0.5, 0.33, 0.17)
+	_ell(Vector3(1.3, 1.5, 1.3), Vector3(-1.6, 1.1, 0.6), straw, 10, 6)
+	_ell(Vector3(1.0, 1.1, 1.0), Vector3(-0.2, 0.8, 1.8), straw.darkened(0.08), 10, 6)
+	_box(Vector3(1.6, 0.14, 2.6), Vector3(2.0, 0.95, 0), wood)
+	for sx in [-1.0, 1.0]:
+		_box(Vector3(0.1, 0.5, 2.6), Vector3(2.0 + sx * 0.8, 1.25, 0), wood.lightened(0.1))
+		_cyl(0.62, 0.62, 0.12, Vector3(2.0 + sx * 0.92, 0.62, 0.2), wood.darkened(0.2), Vector3(0, 0, 90), 10)
+		_cyl(0.12, 0.12, 0.16, Vector3(2.0 + sx * 0.92, 0.62, 0.2), Color(0.8, 0.8, 0.85), Vector3(0, 0, 90), 6)
+		_box(Vector3(0.08, 0.08, 1.6), Vector3(2.0 + sx * 0.5, 0.85, -2.0), wood, Vector3(12, 0, 0))
+	_ell(Vector3(0.7, 0.45, 1.1), Vector3(2.0, 1.4, 0), straw, 8, 5)
+	_cyl(0.03, 0.03, 2.0, Vector3(-0.3, 1.0, -0.4), wood, Vector3(0, 0, 18), 4)
+
+
+func p_sheep() -> void:
+	for k in 3:
+		var x: float = -1.6 + k * 1.6
+		var z: float = (k % 2) * 1.2
+		_cyl(0.9, 0.9, 0.02, Vector3(x, 0.03, z), shadow_col, Vector3(), 8)
+		_ell(Vector3(0.5, 0.45, 0.72), Vector3(x, 0.85, z), Color(0.97, 0.96, 0.92), 8, 6)
+		_ball(0.24, Vector3(x, 1.05, z - 0.75), Color(0.2, 0.18, 0.18), 8, 5)
+		for sx in [-1.0, 1.0]:
+			_ell(Vector3(0.1, 0.05, 0.06), Vector3(x + sx * 0.26, 1.12, z - 0.72), Color(0.2, 0.18, 0.18), 6, 4)
+			for sz in [-0.4, 0.4]:
+				_cyl(0.06, 0.06, 0.5, Vector3(x + sx * 0.26, 0.25, z + sz), Color(0.2, 0.18, 0.18), Vector3(), 5)
+
+
+func p_knight() -> void:
+	_shadow(1.4)
+	var steel := Color(0.72, 0.75, 0.82)
+	_cyl(0.2, 0.24, 0.9, Vector3(0, 0.45, 0), steel.darkened(0.2), Vector3(), 8)
+	_cyl(0.28, 0.3, 0.9, Vector3(0, 1.3, 0), steel, Vector3(), 10)
+	_box(Vector3(0.62, 0.7, 0.05), Vector3(0, 1.25, -0.3), Color(0.8, 0.15, 0.15))
+	_ball(0.3, Vector3(0, 2.05, 0), steel, 10, 6)
+	_box(Vector3(0.36, 0.07, 0.1), Vector3(0, 2.08, -0.27), Color(0.1, 0.1, 0.12))
+	_sway = 0.08
+	_cyl(0.0, 0.1, 0.6, Vector3(0, 2.6, 0.05), Color(0.8, 0.15, 0.15), Vector3(-20, 0, 0), 5)
+	_sway = 0.0
+	_cyl(0.5, 0.5, 0.1, Vector3(-0.42, 1.3, -0.3), Color(0.2, 0.4, 0.85), Vector3(80, 0, 12), 10)
+	_cyl(0.16, 0.16, 0.14, Vector3(-0.42, 1.3, -0.36), Color(1.0, 0.85, 0.2), Vector3(80, 0, 12), 8)
+	_cyl(0.035, 0.035, 3.4, Vector3(0.48, 1.7, -0.1), Color(0.5, 0.33, 0.17), Vector3(), 4)
+	_cyl(0.0, 0.08, 0.4, Vector3(0.48, 3.6, -0.1), steel, Vector3(), 4)
+	_sway = 0.12
+	_extrude([Vector2(0.0, 2.9), Vector2(0.0, 3.3), Vector2(0.8, 3.1)], 0.04, 0.0, Color(1.0, 0.85, 0.2), Vector3(0.48, 0, -0.1), Vector3(0, 90, 0))
+	_sway = 0.0
+
+
+# ---- japao
+func p_teahouse() -> void:
+	_shadow(4.4)
+	var wood := Color(0.38, 0.22, 0.14)
+	_box(Vector3(6.0, 0.5, 4.6), Vector3(0, 0.45, 0), wood.lightened(0.2))
+	for sx in [-1.0, 1.0]:
+		for sz in [-1.0, 1.0]:
+			_cyl(0.16, 0.16, 0.4, Vector3(sx * 2.6, 0.2, sz * 1.9), Color(0.6, 0.6, 0.6), Vector3(), 6)
+	_box(Vector3(5.0, 2.4, 3.6), Vector3(0, 1.9, 0.2), Color(0.97, 0.95, 0.88))
+	for k in 5:
+		_box(Vector3(0.12, 2.4, 0.1), Vector3(-2.5 + k * 1.25, 1.9, -1.62), wood)
+	_box(Vector3(5.1, 0.12, 0.1), Vector3(0, 1.9, -1.62), wood)
+	_box(Vector3(1.1, 2.0, 0.08), Vector3(0.62, 1.7, -1.66), Color(0.75, 0.6, 0.4))
+	var roof := Color(0.2, 0.32, 0.38)
+	_xf_push(Vector3(), Vector3(0, 90, 0))
+	_extrude([Vector2(-3.3, 3.2), Vector2(-3.4, 3.45), Vector2(-1.0, 4.4), Vector2(0.0, 4.9), Vector2(1.0, 4.4), Vector2(3.4, 3.45), Vector2(3.3, 3.2)], 6.8, 0.2, roof)
+	_xf_pop()
+	_box(Vector3(7.0, 0.14, 0.3), Vector3(0, 4.95, 0), roof.darkened(0.2))
+	for sx in [-1.0, 1.0]:
+		_sway = 0.05
+		_ell(Vector3(0.28, 0.4, 0.28), Vector3(sx * 2.9, 2.7, -2.0), Color(1.0, 0.35, 0.3, 0.3), 8, 6)
+		_sway = 0.0
+		_box(Vector3(0.04, 0.5, 0.04), Vector3(sx * 2.9, 3.25, -2.0), wood)
+	_person(-1.4, -1.9, Color(0.85, 0.3, 0.5), 0.9)
+
+
+func p_bamboo() -> void:
+	_shadow(2.0)
+	for k in 8:
+		var a: float = k * 2.4
+		var x: float = cos(a) * (0.4 + (k % 3) * 0.5)
+		var z: float = sin(a) * (0.4 + (k % 3) * 0.5)
+		var h: float = 5.0 + (k % 4) * 0.9
+		_sway = 0.0
+		_cyl(0.1, 0.12, h * 0.5, Vector3(x, h * 0.25, z), Color(0.45, 0.72, 0.3), Vector3(), 6)
+		_sway = 0.08
+		_cyl(0.08, 0.1, h * 0.5, Vector3(x, h * 0.75, z), Color(0.5, 0.78, 0.32), Vector3(), 6)
+		_sway = 0.16
+		_ell(Vector3(0.7, 0.3, 0.7), Vector3(x, h, z), Color(0.35, 0.68, 0.28), 6, 4)
+		_ell(Vector3(0.5, 0.25, 0.5), Vector3(x + 0.3, h * 0.72, z), Color(0.4, 0.74, 0.3), 6, 4)
+	_sway = 0.0
+
+
+func p_bridge() -> void:
+	_wat = 1.0
+	_cyl(4.6, 4.6, 0.06, Vector3(0, 0.05, 0), Color(0.25, 0.6, 0.85), Vector3(), 14)
+	_wat = 0.0
+	var red := Color(0.85, 0.15, 0.12)
+	for k in 5:
+		var a: float = (k - 2) * 0.32
+		_box(Vector3(1.6, 0.16, 1.35), Vector3(0, 1.2 * cos(a) + 0.1, sin(a) * 4.2), Color(0.55, 0.36, 0.2), Vector3(-a / DEG * 0.9, 0, 0))
+		for sx in [-1.0, 1.0]:
+			_cyl(0.07, 0.07, 0.9, Vector3(sx * 0.8, 1.2 * cos(a) + 0.6, sin(a) * 4.2), red, Vector3(), 5)
+			_box(Vector3(0.1, 0.1, 1.4), Vector3(sx * 0.8, 1.2 * cos(a) + 1.05, sin(a) * 4.2), red, Vector3(-a / DEG * 0.9, 0, 0))
+	for k in 3:      # carpas
+		_ell(Vector3(0.14, 0.06, 0.36), Vector3(-2.4 + k * 1.3, 0.12, 1.0 - k * 1.2), Color(1.0, 0.5, 0.15) if k != 1 else Color.white, 6, 4, Vector3(0, k * 50.0, 0))
+	for k in 4:
+		_cyl(0.4, 0.4, 0.03, Vector3(2.2 + (k % 2) * 0.9, 0.1, -2.0 + k * 1.1), Color(0.3, 0.7, 0.35), Vector3(), 7)
+	_ball(0.14, Vector3(2.2, 0.2, -2.0), Color(1.0, 0.6, 0.8), 6, 4)
+
+
+func p_zen() -> void:
+	_box(Vector3(6.0, 0.08, 4.4), Vector3(0, 0.05, 0), Color(0.93, 0.9, 0.8))
+	for k in 5:
+		_box(Vector3(5.6, 0.03, 0.1), Vector3(0, 0.1, -1.6 + k * 0.8), Color(0.82, 0.78, 0.68))
+	_ell(Vector3(0.8, 0.9, 0.7), Vector3(-1.5, 0.6, 0.3), Color(0.5, 0.5, 0.52), 8, 5)
+	_ell(Vector3(0.5, 0.45, 0.5), Vector3(-0.4, 0.35, -0.5), Color(0.58, 0.58, 0.6), 8, 5)
+	_ell(Vector3(0.6, 1.2, 0.5), Vector3(1.6, 0.8, 0.6), Color(0.45, 0.45, 0.48), 8, 5)
+	_cyl(0.12, 0.16, 1.6, Vector3(2.4, 0.8, -1.4), Color(0.4, 0.26, 0.16), Vector3(0, 0, -12), 6)
+	_sway = 0.08
+	_ball(0.9, Vector3(2.6, 2.1, -1.4), Color(0.9, 0.3, 0.2), 8, 5)
+	_ball(0.6, Vector3(1.9, 1.8, -1.1), Color(0.95, 0.45, 0.2), 8, 5)
+	_sway = 0.0
+	_cyl(0.3, 0.36, 0.5, Vector3(-2.4, 0.3, -1.5), Color(0.6, 0.6, 0.6), Vector3(), 6)
+	_cyl(0.0, 0.5, 0.35, Vector3(-2.4, 1.15, -1.5), Color(0.5, 0.5, 0.5), Vector3(), 6)
+	_box(Vector3(0.4, 0.4, 0.4), Vector3(-2.4, 0.78, -1.5), Color(1.0, 0.9, 0.5))
+
+
+# empilha transformacoes (para girar um grupo de pecas)
+func _xf_push(pos: Vector3, rot: Vector3) -> void:
+	_xf_stack.append(_xf)
+	_xf = _local(pos, rot)
+
+
+func _xf_pop() -> void:
+	_xf = _xf_stack.pop_back()
+
+
+# boia / aro simples deitado na parede
+func _torus_flat(r: float, pos: Vector3, col: Color) -> void:
+	for k in 10:
+		var a: float = k * TAU / 10.0
+		_ball(r * 0.3, pos + Vector3(cos(a) * r, sin(a) * r, 0), col if k % 2 == 0 else Color.white, 6, 4)
+
+
+# ---------------------------------------------------- macicos de fundo
+func p_mjungle() -> void:
+	var g := Color(0.1, 0.48, 0.2)
+	_sway = 0.05
+	_blob(5.6, Vector3(0, 3.4, 0), g)
+	_blob(4.3, Vector3(4.8, 2.7, 1.5), g.lightened(0.12))
+	_blob(3.9, Vector3(-4.4, 2.5, -1.2), g.darkened(0.1))
+	_sway = 0.0
+	_cyl(0.26, 0.4, 9.5, Vector3(1.5, 4.7, -2.4), Color(0.5, 0.36, 0.2), Vector3(0, 0, -5), 5)
+	_sway = 0.2
+	for k in 5:
+		var a: float = k * TAU / 5.0
+		_box(Vector3(3.4, 0.1, 1.0), Vector3(2.0 + cos(a) * 1.5, 9.3, -2.4 - sin(a) * 1.5), Color(0.2, 0.66, 0.26), Vector3(0, a / DEG, -24))
+	_sway = 0.0
+
+
+func p_mforest() -> void:
+	for k in 3:
+		var x: float = (k - 1) * 4.6 + rand_range(-1.0, 1.0)
+		var z: float = rand_range(-2.5, 2.5)
+		var h: float = 8.0 + randf() * 5.0
+		var g: Color = Color(0.08, 0.38, 0.22).lightened(randf() * 0.14)
+		_cyl(0.3, 0.42, h * 0.3, Vector3(x, h * 0.15, z), Color(0.4, 0.26, 0.14), Vector3(), 5)
+		_sway = 0.04
+		_cyl(0.0, 2.9, h * 0.5, Vector3(x, h * 0.45, z), g, Vector3(), 6)
+		_cyl(0.0, 2.2, h * 0.42, Vector3(x, h * 0.7, z), g.lightened(0.08), Vector3(), 6)
+		_cyl(0.0, 1.4, h * 0.3, Vector3(x, h * 0.9, z), g.lightened(0.16), Vector3(), 6)
+		_sway = 0.0
+
+
+func p_mgrove() -> void:
+	for k in 3:
+		var x: float = (k - 1) * 5.0 + rand_range(-1.0, 1.0)
+		var z: float = rand_range(-2.5, 2.5)
+		var g: Color = Color(0.2, 0.55, 0.18).lightened(randf() * 0.15)
+		_cyl(0.3, 0.45, 4.0, Vector3(x, 2.0, z), Color(0.45, 0.3, 0.16), Vector3(), 5)
+		_sway = 0.05
+		_blob(3.2, Vector3(x, 5.6, z), g, 0.85)
+		_blob(2.2, Vector3(x + 1.6, 6.6, z + 0.6), g.lightened(0.1), 0.85)
+		_sway = 0.0
+
+
+func p_mdunes() -> void:
+	var s := Color(0.9, 0.72, 0.42)
+	_ell(Vector3(11.0, 3.2, 7.0), Vector3(0, -0.4, 0), s, 8, 4)
+	_ell(Vector3(7.0, 2.2, 5.0), Vector3(7.5, -0.3, 3.0), s.lightened(0.08), 8, 4)
+	if randf() < 0.4:
+		_xf_push(Vector3(-3.0, 2.2, 0), Vector3())
+		p_palm()
+		_xf_pop()
+
+
+func p_msakura() -> void:
+	for k in 3:
+		var x: float = (k - 1) * 4.8 + rand_range(-1.0, 1.0)
+		var z: float = rand_range(-2.5, 2.5)
+		var g: Color = [Color(1.0, 0.68, 0.82), Color(1.0, 0.8, 0.9), Color(0.96, 0.56, 0.74)][k]
+		_cyl(0.28, 0.42, 3.6, Vector3(x, 1.8, z), Color(0.36, 0.22, 0.18), Vector3(0, 0, rand_range(-8.0, 8.0)), 5)
+		_sway = 0.06
+		_blob(3.0, Vector3(x, 5.0, z), g, 0.8)
+		_blob(2.0, Vector3(x - 1.7, 5.8, z + 0.5), g.lightened(0.1), 0.8)
+		_sway = 0.0
+
+
 func p_finish() -> void:
 	for sx in [-1.0, 1.0]:
 		_cyl(0.4, 0.4, 7.0, Vector3(sx * (ROAD_EDGE + 0.5), 3.5, 0), Color(0.9, 0.2, 0.2))
@@ -1855,23 +2939,31 @@ func p_finish() -> void:
 func p_palm() -> void:
 	_shadow(1.9, Vector3(1.0, 0, 0))
 	var trunk := Color(0.6, 0.42, 0.24)
-	# tronco curvo em 4 gomos
+	var far: bool = _lod >= 1
+	# tronco curvo em gomos (4 de perto, 2 de longe)
 	var x := 0.0
-	for k in 4:
-		var lean: float = 4.0 + k * 5.0
-		_cyl(0.3 - k * 0.04, 0.36 - k * 0.04, 1.4, Vector3(x, 0.65 + k * 1.3, 0), trunk if k % 2 == 0 else trunk.darkened(0.12), Vector3(0, 0, -lean), 7)
-		x += sin(lean * DEG) * 1.35
+	var segs := 2 if far else 4
+	var sh: float = 5.2 / segs
+	for k in segs:
+		var lean: float = (4.0 + k * 5.0) if not far else (6.0 + k * 10.0)
+		_cyl(0.3 - k * 0.04 * (4.0 / segs), 0.36 - k * 0.04 * (4.0 / segs), sh + 0.1, Vector3(x, sh * 0.5 + k * sh, 0), trunk if k % 2 == 0 else trunk.darkened(0.12), Vector3(0, 0, -lean), 5 if far else 7)
+		x += sin(lean * DEG) * sh
 	var top := Vector3(x, 5.25, 0)
-	for i in 7:
-		var a: float = i * TAU / 7.0
+	var nl := 5 if far else 7
+	for i in nl:
+		var a: float = i * TAU / nl
 		var dir: Vector3 = Vector3(cos(a), 0, -sin(a))
 		var g: Color = Color(0.18, 0.68, 0.28) if i % 2 == 0 else Color(0.25, 0.76, 0.3)
 		_sway = 0.14
-		_box(Vector3(1.7, 0.1, 0.75), top + dir * 0.8 + Vector3(0, 0.1, 0), g, Vector3(0, a / DEG, -12))
-		_box(Vector3(1.5, 0.09, 0.55), top + dir * 2.15 + Vector3(0, -0.4, 0), g.darkened(0.08), Vector3(0, a / DEG, -38))
+		if far:
+			_box(Vector3(3.0, 0.1, 0.8), top + dir * 1.4 + Vector3(0, -0.15, 0), g, Vector3(0, a / DEG, -24))
+		else:
+			_box(Vector3(1.7, 0.1, 0.75), top + dir * 0.8 + Vector3(0, 0.1, 0), g, Vector3(0, a / DEG, -12))
+			_box(Vector3(1.5, 0.09, 0.55), top + dir * 2.15 + Vector3(0, -0.4, 0), g.darkened(0.08), Vector3(0, a / DEG, -38))
 	_sway = 0.0
-	_ball(0.28, top + Vector3(0.3, -0.3, 0.2), Color(0.45, 0.28, 0.12))
-	_ball(0.26, top + Vector3(-0.25, -0.35, -0.2), Color(0.4, 0.25, 0.1))
+	if not far:
+		_ball(0.28, top + Vector3(0.3, -0.3, 0.2), Color(0.45, 0.28, 0.12))
+		_ball(0.26, top + Vector3(-0.25, -0.35, -0.2), Color(0.4, 0.25, 0.1))
 
 
 func p_umbrella() -> void:
@@ -2031,7 +3123,7 @@ func p_lantern() -> void:
 	_shadow(0.8)
 	var c := Color(0.6, 0.6, 0.62)
 	_cyl(0.2, 0.3, 1.6, Vector3(0, 0.8, 0), c)
-	_box(Vector3(0.8, 0.7, 0.8), Vector3(0, 1.95, 0), Color(1.0, 0.9, 0.5))
+	_box(Vector3(0.8, 0.7, 0.8), Vector3(0, 1.95, 0), Color(1.0, 0.85, 0.45, 0.25))
 	_cyl(0.0, 0.9, 0.6, Vector3(0, 2.6, 0), c, Vector3(0, 45, 0), 4)
 
 
@@ -2195,7 +3287,7 @@ func _make_ui() -> void:
 	hud.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	hud_p1 = _panel(hud, Color(navy.r, navy.g, navy.b, 0.5), 34)
 	hud_p2 = _panel(hud, Color(navy.r, navy.g, navy.b, 0.5), 34)
-	var exit_btn := _button(hud, "X", 30, Color(0.9, 0.3, 0.3), "_go_menu")
+	exit_btn = _button(hud, "X", 30, Color(0.9, 0.3, 0.3), "_go_menu")
 	exit_btn.focus_mode = Control.FOCUS_NONE
 	exit_btn.rect_position = Vector2(16, 16)
 	exit_btn.rect_size = Vector2(64, 64)
@@ -2204,112 +3296,191 @@ func _make_ui() -> void:
 	ci.rect_position = Vector2(104, 24)
 	ci.rect_size = Vector2(48, 48)
 	hud.add_child(ci)
-	coin_lbl = _label(hud, "0", 44, gold)
+	ci.kind = COIN_KIND
+	hud_ci = ci
+	coin_lbl = _label(hud, "0", 44, [gold, Color(0.45, 1.0, 1.0), gold, Color(1.0, 0.92, 0.94)][COIN_KIND])
 	coin_lbl.rect_position = Vector2(162, 20)
-	info_lbl = _label(hud, "", 40)
+	info_lbl = _label(hud, "", [40, 32, 36, 30][UI_LAYOUT])
 	msg_lbl = _label(hud, "", 96, Color(1.0, 0.95, 0.3))
+	hint2_lbl = _label(hud, ACTION_HINT, 28, Color(1.0, 1.0, 1.0, 0.9))
+	hint2_lbl.visible = MOSTRAR_DICA_BOTAO
 	bar = ProgressBar.new()
 	bar.percent_visible = false
 	bar.max_value = 1.0
 	bar.step = 0.001
 	bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var fill := StyleBoxFlat.new()
-	fill.bg_color = Color(0.3, 0.85, 0.35)
+	fill.bg_color = [Color(0.3, 0.85, 0.35), UI_ACCENT, Color(1.0, 0.8, 0.2), Color(1.0, 0.6, 0.3)][UI_LAYOUT]
 	fill.set_corner_radius_all(12)
 	bar.add_stylebox_override("fg", fill)
 	var back := StyleBoxFlat.new()
-	back.bg_color = Color(navy.r, navy.g, navy.b, 0.5)
+	back.bg_color = Color(navy.r, navy.g, navy.b, 0.5) if UI_LAYOUT != 2 else Color(1, 1, 1, 0.75)
 	back.set_corner_radius_all(12)
 	bar.add_stylebox_override("bg", back)
 	hud.add_child(bar)
 
-	# ---------- menu: titulo em cima, veiculo no meio, cartoes embaixo ----------
+	# ---------- menu: cada jogo tem a sua tela (UI_LAYOUT) ----------
+	# 0 = faixa de corrida embaixo | 1 = painel lateral neon | 2 = bolhas nas nuvens | 3 = cartoes-postais na onda
 	menu = _full(ui, Control.new())
 	menu.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var top := ColorRect.new()
-	top.color = Color(navy.r, navy.g, navy.b, 0.55)
-	menu.add_child(top)
-	top.set_anchors_and_margins_preset(Control.PRESET_TOP_WIDE)
-	top.margin_bottom = 150
-	var tv := VBoxContainer.new()
-	tv.add_constant_override("separation", 0)
-	menu.add_child(tv)
-	tv.set_anchors_and_margins_preset(Control.PRESET_TOP_WIDE)
-	tv.margin_top = 6
-	if tex_title:
-		var ti := TextureRect.new()
-		ti.texture = tex_title
-		ti.expand = true
-		ti.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		ti.rect_min_size = Vector2(0, 104)
-		ti.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		tv.add_child(ti)
-		title_node = ti
+	var L: int = UI_LAYOUT
+	var theme_box: Control
+	var card := Vector2(204, CARD_H)
+	var name_col := Color.white
+	if L == 1:
+		var side := ColorRect.new()
+		side.color = Color(navy.r, navy.g, navy.b, 0.84)
+		menu.add_child(side)
+		side.set_anchors_and_margins_preset(Control.PRESET_LEFT_WIDE)
+		side.margin_right = 400
+		for e in [[400, 408, Color(UI_ACCENT.r, UI_ACCENT.g, UI_ACCENT.b, 0.35)], [401, 405, UI_ACCENT], [402, 404, Color.white]]:
+			var edge := ColorRect.new()
+			edge.color = e[2]
+			menu.add_child(edge)
+			edge.set_anchors_and_margins_preset(Control.PRESET_LEFT_WIDE)
+			edge.margin_left = e[0]
+			edge.margin_right = e[1]
+		var sv2 := VBoxContainer.new()
+		sv2.add_constant_override("separation", 6)
+		menu.add_child(sv2)
+		sv2.set_anchors_and_margins_preset(Control.PRESET_LEFT_WIDE)
+		sv2.margin_left = 16
+		sv2.margin_right = 384
+		sv2.margin_top = 126
+		sv2.margin_bottom = -6
+		title_node = _title_node(sv2, 92, 60)
+		theme_box = sv2
+		card = Vector2(368, 82)
+		sub_lbl = _label(menu, SUBTITLE, 22)
+		var bv := VBoxContainer.new()
+		bv.add_constant_override("separation", 8)
+		menu.add_child(bv)
+		bv.set_anchors_and_margins_preset(Control.PRESET_BOTTOM_WIDE)
+		bv.margin_left = 420
+		bv.margin_right = -12
+		bv.margin_top = -138
+		bv.margin_bottom = -16
+		hint_lbl = _label(bv, "", 34, Color(1.0, 0.95, 0.4))
+		pick_row = _row(bv)
 	else:
-		title_node = _label(tv, TITLE, 76, gold)
-	_label(tv, SUBTITLE, 26)
+		if L == 0:
+			var top := ColorRect.new()
+			top.color = Color(navy.r, navy.g, navy.b, 0.55)
+			menu.add_child(top)
+			top.set_anchors_and_margins_preset(Control.PRESET_TOP_WIDE)
+			top.margin_bottom = 150
+		var tv := VBoxContainer.new()
+		tv.add_constant_override("separation", 0)
+		menu.add_child(tv)
+		tv.set_anchors_and_margins_preset(Control.PRESET_TOP_WIDE)
+		tv.margin_top = 6 if L == 0 else 14
+		title_node = _title_node(tv, 104 if L == 0 else 128, 76)
+		sub_lbl = _label(tv, SUBTITLE, 26)
+		var st1 := Stripe.new()
+		st1.kind = UI_STRIPE
+		st1.col = UI_ACCENT if L != 3 else Color(0.1, 0.72, 0.85)
+		st1.flip = true
+		st1.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		menu.add_child(st1)
+		st1.set_anchors_and_margins_preset(Control.PRESET_TOP_WIDE)
+		st1.margin_top = 150 if L == 0 else 0
+		st1.margin_bottom = st1.margin_top + (12 if L != 3 else 16)
+		var band_h: int = [334, 0, 232, 262][L]
+		var bot := ColorRect.new()
+		bot.color = [Color(navy.r, navy.g, navy.b, 0.7), Color(), Color(1, 1, 1, 0.3), Color(navy.r, navy.g, navy.b, 0.78)][L]
+		menu.add_child(bot)
+		bot.set_anchors_and_margins_preset(Control.PRESET_BOTTOM_WIDE)
+		bot.margin_top = -band_h
+		var st2 := Stripe.new()
+		st2.kind = UI_STRIPE
+		st2.col = UI_ACCENT if L != 3 else Color(navy.r, navy.g, navy.b, 1.0)
+		st2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		menu.add_child(st2)
+		st2.set_anchors_and_margins_preset(Control.PRESET_BOTTOM_WIDE)
+		st2.margin_top = -band_h - (12 if L != 3 else 16)
+		st2.margin_bottom = -band_h
+		if L == 0:
+			var cc := CenterContainer.new()
+			menu.add_child(cc)
+			cc.set_anchors_and_margins_preset(Control.PRESET_BOTTOM_WIDE)
+			cc.margin_top = -334
+			var vb := VBoxContainer.new()
+			vb.add_constant_override("separation", 8 if MODELS.size() > 1 else 10)
+			cc.add_child(vb)
+			hint_lbl = _label(vb, "", 34, Color(1.0, 0.95, 0.4))
+			pick_row = _row(vb)
+			theme_box = _row(vb)
+		else:
+			# cartoes soltos (posicionados em _layout): bolhas em arco ou postais inclinados
+			var hb2 := _row(menu)
+			hb2.add_constant_override("separation", 12)
+			hint_box = hb2
+			hint_lbl = _label(hb2, "", 32, Color(1.0, 0.95, 0.4))
+			pick_row = hb2
+			theme_box = Control.new()
+			theme_box.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			_full(menu, theme_box)
+			card = Vector2(166, 166) if L == 2 else Vector2(204, CARD_H)
+			if L == 3:
+				name_col = UI_DARK
 	var lg := Logo.new()
 	lg.tex = logo_tex
 	if logo_tex:
-		lg.rect_position = Vector2(18, 14)
-		lg.rect_size = Vector2(174, 120)
+		lg.rect_position = Vector2(18, 14) if L != 1 else Vector2(120, 8)
+		lg.rect_size = Vector2(174, 120) if L != 1 else Vector2(160, 110)
 	else:
 		lg.rect_position = Vector2(22, 18)
 		lg.rect_size = Vector2(64, 64)
 		var br := _label(menu, MARCA, 20)
 		br.rect_position = Vector2(14, 86)
 	menu.add_child(lg)
-	var st1 := Stripe.new()
-	st1.kind = UI_STRIPE
-	st1.col = UI_ACCENT
-	st1.flip = true
-	st1.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu.add_child(st1)
-	st1.set_anchors_and_margins_preset(Control.PRESET_TOP_WIDE)
-	st1.margin_top = 150
-	st1.margin_bottom = 162 if UI_STRIPE != 1 else 156
-	var bot := ColorRect.new()
-	bot.color = Color(navy.r, navy.g, navy.b, 0.7)
-	menu.add_child(bot)
-	bot.set_anchors_and_margins_preset(Control.PRESET_BOTTOM_WIDE)
-	bot.margin_top = -334
-	var st2 := Stripe.new()
-	st2.kind = UI_STRIPE
-	st2.col = UI_ACCENT
-	st2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	menu.add_child(st2)
-	st2.set_anchors_and_margins_preset(Control.PRESET_BOTTOM_WIDE)
-	st2.margin_top = -346 if UI_STRIPE != 1 else -340
-	st2.margin_bottom = -334
-	var cc := CenterContainer.new()
-	menu.add_child(cc)
-	cc.set_anchors_and_margins_preset(Control.PRESET_BOTTOM_WIDE)
-	cc.margin_top = -334
-	var vb := VBoxContainer.new()
-	vb.add_constant_override("separation", 8 if MODELS.size() > 1 else 10)
-	cc.add_child(vb)
-	hint_lbl = _label(vb, "", 34, Color(1.0, 0.95, 0.4))
-	var pr := _row(vb)
+	menu_logo = lg
+	# botoes de cor / de carro
 	var np: int = MODELS.size() if MODELS.size() > 1 else COLORS.size()
 	for i in np:
 		var pb: Button
 		if MODELS.size() > 1:
-			pb = _button(pr, MODELS[i].name, 22, MODELS[i].col.darkened(0.12), "_pick_press", [i])
+			pb = _button(pick_row, MODELS[i].name, 22, MODELS[i].col.darkened(0.12), "_pick_press", [i])
 			pb.rect_min_size = Vector2(178, 52)
 		else:
-			pb = _button(pr, "", 22, COLORS[i], "_pick_press", [i])
-			pb.rect_min_size = Vector2(120, 52)
+			pb = _button(pick_row, "", 22, COLORS[i], "_pick_press", [i])
+			pb.rect_min_size = [Vector2(120, 52), Vector2(110, 56), Vector2(62, 62), Vector2(60, 60)][L]
+			if L >= 2:      # botoes redondos (baloes / boias)
+				_round_button(pb, 31)
+				if L == 3:
+					var hole := _panel(pb, Color(1, 1, 1, 0.9), 12)
+					hole.rect_position = Vector2(19, 17)
+					hole.rect_size = Vector2(22, 22)
 		pb.connect("focus_entered", self, "_pick", [i])
 		pick_btns.append(pb)
 	cred_lbl = _label(menu, "", 30, gold)
-	var hb := _row(vb)
+	# cartoes dos cenarios
 	for i in THEMES.size():
-		var col := VBoxContainer.new()
-		hb.add_child(col)
 		var th: Dictionary = THEMES[i]
-		var b := _button(col, "", 30, th.btn, "_try_start", [i])
+		var holder: Control = theme_box
+		if L == 0:
+			holder = VBoxContainer.new()
+			theme_box.add_child(holder)
+		var b := _button(holder, "", 30, th.btn if L != 3 else Color(0.98, 0.98, 0.95), "_try_start", [i])
 		b.connect("focus_entered", self, "_theme_focus", [i])
-		b.rect_min_size = Vector2(204, CARD_H)
+		b.rect_min_size = card
+		b.rect_size = card
+		var img_r := Rect2(8, 8, card.x - 16, card.y - 52)
+		var name_r := Rect2(0, card.y - 44, card.x, 38)
+		var name_fs := 28
+		if L == 1:
+			img_r = Rect2(7, 7, 118, 62)
+			name_r = Rect2(132, 4, 230, 34)
+			name_fs = 26
+		elif L == 2:
+			_round_button(b, 83)
+			img_r = Rect2(27, 20, 112, 72)
+			name_r = Rect2(0, 96, card.x, 30)
+			name_fs = 22
+		elif L == 3:
+			_round_button(b, 8)
+			img_r = Rect2(10, 10, card.x - 20, card.y - 56)
+			name_fs = 26
 		var ic := ThemeIcon.new()
 		ic.kind = i
 		ic.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -2319,49 +3490,92 @@ func _make_ui() -> void:
 			th_img.expand = true
 			th_img.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
 			th_img.mouse_filter = Control.MOUSE_FILTER_IGNORE
-			th_img.rect_position = Vector2(8, 8)
-			th_img.rect_size = Vector2(188, CARD_H - 52)
+			th_img.rect_position = img_r.position
+			th_img.rect_size = img_r.size
 			b.add_child(th_img)
 			ic.has_img = true
-			ic.rect_position = Vector2(8, 8)
-			ic.rect_size = Vector2(188, CARD_H - 52)
+			ic.rect_position = img_r.position
+			ic.rect_size = img_r.size
 		else:
-			ic.rect_position = Vector2(52, 14)
-			ic.rect_size = Vector2(100, 80)
+			ic.rect_position = img_r.position + Vector2((img_r.size.x - img_r.size.y * 1.25) * 0.5, 0)
+			ic.rect_size = Vector2(img_r.size.y * 1.25, img_r.size.y)
 		b.add_child(ic)
-		var nl := _label(b, th.name, 28)
-		nl.rect_position = Vector2(0, CARD_H - 44)
-		nl.rect_size = Vector2(204, 38)
+		var nl := _label(b, th.name, name_fs, name_col)
+		if L == 3:      # texto escuro sobre o postal branco: sem contorno pesado
+			nl.add_color_override("font_outline_modulate", Color(1, 1, 1, 0.0))
+		nl.rect_position = name_r.position
+		nl.rect_size = name_r.size
 		var s := Stars.new()
-		s.rect_min_size = Vector2(120, 32)
-		col.add_child(s)
+		s.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		if L == 0:
+			s.rect_min_size = Vector2(120, 32)
+			holder.add_child(s)
+		elif L == 1:
+			s.rect_position = Vector2(196, 42)
+			s.rect_size = Vector2(100, 28)
+			b.add_child(s)
+		elif L == 2:
+			s.rect_position = Vector2(43, 128)
+			s.rect_size = Vector2(80, 22)
+			b.add_child(s)
+		else:
+			s.rect_size = Vector2(110, 30)
+			theme_box.add_child(s)
 		theme_btns.append(b)
 		theme_icons.append(ic)
 		theme_names.append(nl)
 		theme_stars.append(s)
+	# a navegacao e feita pelo volante/setas em _menu_nav (funciona em fila, lista ou arco)
+	for b in pick_btns + theme_btns:
+		var me: NodePath = b.get_path()
+		b.focus_neighbour_left = me
+		b.focus_neighbour_right = me
+		b.focus_neighbour_top = me
+		b.focus_neighbour_bottom = me
+		b.focus_next = me
+		b.focus_previous = me
 	# ---------- tela de resultado ----------
 	result = _full(ui, Control.new())
 	var dim: ColorRect = _full(result, ColorRect.new())
 	dim.color = Color(navy.r, navy.g, navy.b, 0.45)
 	var rc: CenterContainer = _full(result, CenterContainer.new())
-	var card := PanelContainer.new()
+	var rcard := PanelContainer.new()
 	var csb := StyleBoxFlat.new()
-	csb.bg_color = Color(navy.r, navy.g, navy.b, 0.85)
-	csb.set_corner_radius_all(36)
-	csb.set_border_width_all(6)
-	csb.border_color = UI_ACCENT
+	csb.bg_color = Color(navy.r, navy.g, navy.b, 0.85) if L != 2 else Color(1, 1, 1, 0.93)
+	csb.set_corner_radius_all([36, 6, 70, 26][L])
+	csb.set_border_width_all([6, 4, 0, 8][L])
+	csb.border_color = UI_ACCENT if L != 3 else Color.white
+	if L == 1:      # neon: brilho em volta
+		csb.shadow_color = Color(UI_ACCENT.r, UI_ACCENT.g, UI_ACCENT.b, 0.45)
+		csb.shadow_size = 18
+	elif L == 2:
+		csb.shadow_color = Color(0.1, 0.3, 0.7, 0.3)
+		csb.shadow_size = 12
 	for m in 4:
-		csb.set_default_margin(m, 34)
-	card.add_stylebox_override("panel", csb)
-	rc.add_child(card)
+		csb.set_default_margin(m, 34 if L != 2 else 44)
+	rcard.add_stylebox_override("panel", csb)
+	rc.add_child(rcard)
+	# onde o cartao fica: no meio, de lado, no alto ou embaixo
+	if L == 1:
+		rc.anchor_left = 0.3
+	elif L == 2:
+		rc.anchor_bottom = 0.82
+	elif L == 3:
+		rc.anchor_top = 0.3
+		dim.color = Color(navy.r, navy.g, navy.b, 0.25)
 	var rv := VBoxContainer.new()
 	rv.add_constant_override("separation", 14)
-	card.add_child(rv)
-	res_title = _label(rv, "", 56, Color(1.0, 0.9, 0.3))
+	rcard.add_child(rv)
+	res_title = _label(rv, "", 56 if L != 1 else 34, Color(1.0, 0.9, 0.3) if L != 2 else Color(1.0, 0.62, 0.1))
+	var stars_host: Control = rv
+	if L == 3:      # estrelas e moedas lado a lado
+		stars_host = _row(rv)
 	res_stars = Stars.new()
-	res_stars.rect_min_size = Vector2(420, 120)
-	rv.add_child(res_stars)
-	res_coins = _label(rv, "", 44, gold)
+	if L == 2:
+		res_stars.off = Color(0.55, 0.68, 0.85, 0.45)
+	res_stars.rect_min_size = Vector2(420, 120) if L != 3 else Vector2(330, 96)
+	stars_host.add_child(res_stars)
+	res_coins = _label(stars_host, "", 44, gold if L != 2 else Color(0.95, 0.6, 0.05))
 	var rb := _row(rv)
 	menu_btn = _button(rb, "Continuar" if MODO_FICHA else "Menu", 36, Color(0.35, 0.55, 0.95), "_go_menu")
 	menu_btn.rect_min_size = Vector2(260, 96)
@@ -2384,28 +3598,101 @@ func _make_ui() -> void:
 		_full(splash, cov)
 		var veil: ColorRect = _full(splash, ColorRect.new())
 		veil.color = Color(UI_DARK.r, UI_DARK.g, UI_DARK.b, 0.6)
+	if L >= 2:      # faixa decorativa do jogo em cima e embaixo
+		for fl in [true, false]:
+			var sst := Stripe.new()
+			sst.kind = UI_STRIPE
+			sst.col = Color(0.1, 0.72, 0.85) if L == 3 else Color.white
+			sst.flip = fl
+			splash.add_child(sst)
+			sst.set_anchors_and_margins_preset(Control.PRESET_TOP_WIDE if fl else Control.PRESET_BOTTOM_WIDE)
+			sst.margin_top = 0 if fl else -22
+			sst.margin_bottom = 22 if fl else 0
 	var sc: CenterContainer = _full(splash, CenterContainer.new())
-	var sv := VBoxContainer.new()
-	sv.add_constant_override("separation", 8)
+	var sv: BoxContainer = VBoxContainer.new()
+	if L == 1:      # logo de um lado, titulo do outro
+		sv = HBoxContainer.new()
+		sv.alignment = BoxContainer.ALIGN_CENTER
+	sv.add_constant_override("separation", 8 if L != 1 else 40)
 	sc.add_child(sv)
 	var big := Logo.new()
 	big.tex = logo_tex
-	big.rect_min_size = Vector2(450, 310) if logo_tex else Vector2(230, 230)
+	big.rect_min_size = [Vector2(450, 310), Vector2(380, 262), Vector2(350, 240), Vector2(400, 276)][L] if logo_tex else Vector2(230, 230)
 	big.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
-	sv.add_child(big)
+	big.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	var tbox: BoxContainer = sv
+	if L == 1:
+		sv.add_child(big)
+		tbox = VBoxContainer.new()
+		tbox.alignment = BoxContainer.ALIGN_CENTER
+		sv.add_child(tbox)
+	elif L != 2:
+		sv.add_child(big)
 	if logo_tex == null:
-		_label(sv, MARCA, 64)
-	_label(sv, "apresenta", 28, Color(0.75, 0.88, 1.0))
+		_label(tbox, MARCA, 64)
+	if L != 2:
+		_label(tbox, "apresenta", 28, Color(0.75, 0.88, 1.0))
 	if tex_title:
 		var st := TextureRect.new()
 		st.texture = tex_title
 		st.expand = true
 		st.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
-		st.rect_min_size = Vector2(900, 150)
-		sv.add_child(st)
+		st.rect_min_size = [Vector2(900, 150), Vector2(700, 170), Vector2(980, 230), Vector2(960, 200)][L]
+		tbox.add_child(st)
 	else:
-		_label(sv, TITLE, 60, gold)
+		_label(tbox, TITLE, 60, gold)
+	if L == 2:      # no aviao o titulo vem em cima e a marca assina embaixo
+		_label(sv, "um jogo", 26, Color(0.9, 0.96, 1.0))
+		sv.add_child(big)
 	splash.visible = false
+
+
+# titulo do jogo: a imagem titulo.png ou, se ela nao existir, o nome escrito
+func _title_node(p: Node, h: int, fs: int) -> Control:
+	if tex_title:
+		var ti := TextureRect.new()
+		ti.texture = tex_title
+		ti.expand = true
+		ti.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		ti.rect_min_size = Vector2(0, h)
+		ti.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		p.add_child(ti)
+		return ti
+	return _label(p, TITLE, fs, Color(1.0, 0.85, 0.15))
+
+
+# troca os cantos de um botao (bolhas, boias, postais)
+func _round_button(b: Button, r: int) -> void:
+	for st in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var sb: StyleBoxFlat = b.get_stylebox(st)
+		sb.set_corner_radius_all(r)
+	var gl: Panel = b.get_child(0)
+	var gsb: StyleBoxFlat = gl.get_stylebox("panel")
+	gsb.set_corner_radius_all(int(max(2, r - 4)))
+	gl.visible = r < 40
+
+
+# escolhe no menu virando o volante (ou setas / D-pad): vale para fila, lista e arco
+func _menu_nav(dt: float) -> void:
+	nav_t -= dt
+	var k := _read_steer() if not touching else 0.0
+	k += Input.get_action_strength("ui_down") - Input.get_action_strength("ui_up")
+	var dir := 0
+	if abs(k) > 0.5:
+		dir = 1 if k > 0.0 else -1
+	if dir == 0:
+		nav_dir = 0
+		return
+	if dir == nav_dir and nav_t > 0.0:
+		return
+	nav_t = 0.5 if dir != nav_dir else 0.28
+	nav_dir = dir
+	if sel_step == 0:
+		return
+	var list: Array = pick_btns if sel_step == 1 else theme_btns
+	var cur: int = list.find(menu.get_focus_owner())
+	if cur >= 0:
+		list[int(clamp(cur + dir, 0, list.size() - 1))].grab_focus()
 
 
 func _show_splash() -> void:
@@ -2432,25 +3719,84 @@ func _end_splash() -> void:
 
 func _layout() -> void:
 	var vs := get_viewport().get_visible_rect().size
+	var L: int = UI_LAYOUT
 	title_node.rect_pivot_offset = title_node.rect_size * 0.5
 	title_node.rect_scale = Vector2.ONE * (1.0 + 0.035 * sin(t_all * 3.0))
 	title_node.rect_rotation = sin(t_all * 1.5) * 1.2
-	coin_lbl.rect_size = coin_lbl.get_minimum_size()
-	hud_p1.rect_position = Vector2(92, 14)
-	hud_p1.rect_size = Vector2(coin_lbl.rect_size.x + 96.0, 68)
 	cred_lbl.rect_size = cred_lbl.get_minimum_size()
 	cred_lbl.rect_position = Vector2(vs.x - cred_lbl.rect_size.x - 24.0, 14.0)
+	coin_lbl.rect_size = coin_lbl.get_minimum_size()
 	info_lbl.rect_size = info_lbl.get_minimum_size()
-	info_lbl.rect_position = Vector2(vs.x - info_lbl.rect_size.x - 40.0, 22.0)
-	hud_p2.rect_position = info_lbl.rect_position - Vector2(24, 8)
-	hud_p2.rect_size = Vector2(info_lbl.rect_size.x + 48.0, 68)
-	bar.rect_position = Vector2(vs.x * 0.34, 34.0)
-	bar.rect_size = Vector2(vs.x * 0.32, 28.0)
+	hint2_lbl.rect_size = hint2_lbl.get_minimum_size()
 	msg_lbl.rect_size = msg_lbl.get_minimum_size()
-	msg_lbl.rect_position = Vector2((vs.x - msg_lbl.rect_size.x) * 0.5, vs.y * 0.2)
+	var cw: float = coin_lbl.rect_size.x + 96.0
+	var iw: float = info_lbl.rect_size.x + 48.0
+	var p1 := Vector2(92, 14)
+	var p2 := Vector2(vs.x - iw - 16.0, 14)
+	var hint_y: float = vs.y - 52.0
+	var msg_y: float = vs.y * 0.2
+	bar.rect_rotation = 0.0
+	match L:
+		0:      # corrida: placar em cima, barra no meio
+			bar.rect_position = Vector2(p1.x + cw + 18.0, 34.0)
+			bar.rect_size = Vector2(max(60.0, p2.x - 18.0 - bar.rect_position.x), 28.0)
+		1:      # neon: barra fina no topo da tela, placar embaixo
+			p1 = Vector2(16, vs.y - 84.0)
+			p2 = Vector2(vs.x - iw - 16.0, vs.y - 84.0)
+			bar.rect_position = Vector2(0, 0)
+			bar.rect_size = Vector2(vs.x, 12.0)
+			hint_y = 22.0
+		2:      # nuvens: tudo junto no alto, no meio da tela
+			p1 = Vector2((vs.x - cw - iw - 12.0) * 0.5, 14)
+			p2 = Vector2(p1.x + cw + 12.0, 14)
+			bar.rect_position = Vector2(vs.x * 0.5 - 190.0, 92.0)
+			bar.rect_size = Vector2(380.0, 18.0)
+			msg_y = vs.y * 0.24
+		3:      # rio: plaquinhas empilhadas na esquerda e o percurso em pe na direita
+			p1 = Vector2(16, 14)
+			p2 = Vector2(16, 90)
+			bar.rect_rotation = -90.0
+			bar.rect_position = Vector2(vs.x - 44.0, vs.y * 0.76)
+			bar.rect_size = Vector2(vs.y * 0.52, 24.0)
+	hud_p1.rect_position = p1
+	hud_p1.rect_size = Vector2(cw, 68)
+	hud_ci.rect_position = p1 + Vector2(12, 10)
+	coin_lbl.rect_position = p1 + Vector2(70, 34.0 - coin_lbl.rect_size.y * 0.5)
+	hud_p2.rect_position = p2
+	hud_p2.rect_size = Vector2(iw, 68)
+	info_lbl.rect_position = p2 + Vector2(24, 34.0 - info_lbl.rect_size.y * 0.5)
+	if exit_btn.visible and L != 0:
+		exit_btn.rect_position = Vector2(vs.x - 80.0, vs.y * 0.5 - 32.0) if L != 3 else Vector2(16, 166)
+	hint2_lbl.rect_position = Vector2((vs.x - hint2_lbl.rect_size.x) * 0.5, hint_y)
+	msg_lbl.rect_position = Vector2((vs.x - msg_lbl.rect_size.x) * 0.5, msg_y)
+	if not menu.visible:
+		return
+	# menu
+	if L == 1:
+		sub_lbl.rect_size = Vector2(vs.x - 440.0, 30)
+		sub_lbl.rect_position = Vector2(424, 58)
+	elif L >= 2:
+		var hs: Vector2 = hint_box.get_combined_minimum_size()
+		hint_box.rect_size = hs
+		hint_box.rect_position = Vector2((vs.x - hs.x) * 0.5, vs.y - (300.0 if L == 2 else 326.0))
+		for i in theme_btns.size():
+			var b: Button = theme_btns[i]
+			var u: float = (i - 2) / 2.0
+			var foc: bool = b.has_focus()
+			b.rect_pivot_offset = b.rect_size * 0.5
+			if L == 2:      # bolhas em arco, flutuando
+				b.rect_position = Vector2(vs.x * 0.5 + (i - 2) * 196.0 - 83.0, vs.y - 214.0 + 30.0 * u * u + sin(t_all * 2.0 + i * 1.3) * 5.0)
+				b.rect_scale = Vector2.ONE * (1.1 if foc else 1.0)
+			else:           # cartoes-postais tortinhos, o escolhido endireita e cresce
+				b.rect_position = Vector2(vs.x * 0.5 + (i - 2) * 224.0 - 102.0, vs.y - 232.0 + [8.0, -4.0, 6.0, -6.0, 4.0][i])
+				b.rect_rotation = 0.0 if foc else [-4.0, 3.0, -2.0, 4.0, -3.0][i]
+				b.rect_scale = Vector2.ONE * (1.1 if foc else 1.0)
+				theme_stars[i].rect_position = b.rect_position + Vector2(47, b.rect_size.y + 10.0)
 
 
 func _say(txt: String) -> void:
+	if state == PLAY and count_t <= 0.0 and not (txt in ["Ops!", "Bateu!", "Splash!", "Chuva!"]):
+		_cheer()
 	msg_lbl.text = txt
 	msg_lbl.modulate.a = 1.0
 	if msg_tw and msg_tw.is_valid():
@@ -2513,6 +3859,7 @@ func _menu_flow(dt: float) -> void:
 	hint_lbl.text = txt
 	if sel_step > 0 and menu.get_focus_owner() == null:
 		_goto_step(sel_step)
+	_menu_nav(dt)
 
 
 # o foco passou para outro veiculo/cor: ja mostra na tela
@@ -2617,10 +3964,155 @@ func _vehicle_mesh(c: Color, baked := true, mi := -1) -> Mesh:
 		_hq = 1 if baked else 2
 		_build_vehicle(c)
 		if baked:
+			_kid_static(c)
+		if baked:
 			for wd in _wheel_defs():
 				_wheel_geo(wd[1], wd[2], c, wd[0])
 		_meshes[key] = _done()
 	return _meshes[key]
+
+
+# ---------------------------------------------------- bonequinho piloto
+# quadril na origem, olhando para -Z. Capacete aberto, rosto, cachecol.
+func _kid_body(c: Color) -> void:
+	_kid_torso(c)
+	_xf_push(Vector3(0, 0.52, 0), Vector3())
+	_kid_head(c, false)
+	_xf_pop()
+
+
+func _kid_torso(c: Color) -> void:
+	var suit := Color(0.97, 0.97, 0.98)
+	_ell(Vector3(0.27, 0.34, 0.21), Vector3(0, 0.2, 0), suit, 12, 7)
+	_ell(Vector3(0.07, 0.27, 0.04), Vector3(0, 0.22, -0.19), c, 6, 5)
+	_cyl(0.17, 0.2, 0.11, Vector3(0, 0.5, 0), Color(1.0, 0.25, 0.25), Vector3(), 10)
+	_box(Vector3(0.14, 0.07, 0.42), Vector3(0.12, 0.5, 0.3), Color(1.0, 0.25, 0.25), Vector3(-25, 12, 0))
+
+
+# cabeca com capacete (origem no pescoco). happy = sorrisao aberto de comemoracao
+func _kid_head(c: Color, happy: bool) -> void:
+	var skin := Color(1.0, 0.82, 0.64)
+	var dark := Color(0.12, 0.1, 0.12)
+	_ball(0.33, Vector3(0, 0.3, 0), skin, 12, 8)
+	_ell(Vector3(0.38, 0.36, 0.36), Vector3(0, 0.38, 0.1), c, 12, 8)
+	_ell(Vector3(0.08, 0.368, 0.368), Vector3(0, 0.38, 0.1), Color.white, 8, 8)
+	_ell(Vector3(0.3, 0.1, 0.1), Vector3(0, 0.52, -0.2), Color(0.35, 0.75, 1.0), 10, 5)
+	if happy:
+		_ell(Vector3(0.15, 0.1, 0.04), Vector3(0, 0.16, -0.282), Color(0.55, 0.08, 0.1), 10, 5)
+		_ell(Vector3(0.11, 0.035, 0.03), Vector3(0, 0.205, -0.3), Color.white, 8, 4)
+		_ell(Vector3(0.08, 0.04, 0.03), Vector3(0, 0.115, -0.295), Color(1.0, 0.45, 0.5), 8, 4)
+	else:
+		_ell(Vector3(0.1, 0.05, 0.03), Vector3(0, 0.18, -0.288), Color(0.7, 0.15, 0.15), 8, 4)
+	for sx in [-1.0, 1.0]:
+		if happy:      # olhos fechadinhos de alegria
+			_ell(Vector3(0.065, 0.025, 0.03), Vector3(sx * 0.12, 0.34, -0.3), dark, 8, 4, Vector3(0, 0, sx * 12))
+		else:
+			_ell(Vector3(0.05, 0.075, 0.03), Vector3(sx * 0.12, 0.32, -0.3), dark, 8, 5)
+			_ball(0.02, Vector3(sx * 0.105, 0.35, -0.326), Color.white, 6, 4)
+		_ell(Vector3(0.06, 0.04, 0.02), Vector3(sx * 0.2, 0.22, -0.255), Color(1.0, 0.6, 0.6), 6, 4)
+		_cyl(0.1, 0.1, 0.06, Vector3(sx * 0.37, 0.34, 0.08), Color.white, Vector3(0, 0, 90), 10)
+
+
+# braco com luva: ombro na origem, apontando para -Z
+func _kid_arm(c: Color) -> void:
+	_cyl(0.085, 0.075, ARM_LEN, Vector3(0, 0, -ARM_LEN * 0.5), Color(0.97, 0.97, 0.98), Vector3(90, 0, 0), 8)
+	_cyl(0.095, 0.095, 0.07, Vector3(0, 0, -ARM_LEN + 0.02), c, Vector3(90, 0, 0), 8)
+	_ball(0.11, Vector3(0, 0, -ARM_LEN - 0.07), c.darkened(0.25), 8, 5)
+
+
+# piloto parado, fundido na malha (rivais)
+func _kid_static(c: Color) -> void:
+	var st: Array = _seat()
+	if st.empty():
+		return
+	var keep := _xf
+	var base: Transform = keep * Transform(Basis(Vector3(st[1], 0, 0)), st[0])
+	_xf = base
+	_kid_body(c)
+	for sx in [-1.0, 1.0]:
+		_xf = base * Transform(Basis(Vector3(ARM_REST, 0, 0)), Vector3(sx * 0.3, 0.42, 0))
+		_kid_arm(c)
+	_xf = keep
+
+
+# piloto do jogador: corpo e bracos separados, para comemorar
+func _make_rider(c: Color) -> void:
+	rider = null
+	head = null
+	arms.clear()
+	var st: Array = _seat()
+	if st.empty():
+		return
+	rider = Spatial.new()
+	rider.translation = st[0]
+	rider.rotation.x = st[1]
+	model.add_child(rider)
+	var kb := "kidb" + c.to_html()
+	if not _meshes.has(kb):
+		_begin()
+		_hq = 2
+		_kid_torso(c)
+		_meshes[kb] = _done()
+		_begin()
+		_hq = 2
+		_kid_arm(c)
+		_meshes["kida" + c.to_html()] = _done()
+		for hp in [false, true]:
+			_begin()
+			_hq = 2
+			_kid_head(c, hp)
+			_meshes["kidh" + str(hp) + c.to_html()] = _done()
+	var body := MeshInstance.new()
+	body.mesh = _meshes[kb]
+	body.material_override = gmat
+	rider.add_child(body)
+	head = MeshInstance.new()
+	head.mesh = _meshes["kidhFalse" + c.to_html()]
+	head.material_override = gmat
+	head.translation = Vector3(0, 0.52, 0)
+	rider.add_child(head)
+	head_meshes = [_meshes["kidhFalse" + c.to_html()], _meshes["kidhTrue" + c.to_html()]]
+	for sx in [-1.0, 1.0]:
+		var an := MeshInstance.new()
+		an.mesh = _meshes["kida" + c.to_html()]
+		an.material_override = gmat
+		an.translation = Vector3(sx * 0.3, 0.42, 0)
+		an.rotation.x = ARM_REST
+		rider.add_child(an)
+		arms.append(an)
+
+
+func _cheer(t := 1.1) -> void:
+	if cheer_t <= 0.0 and t >= 1.0 and state == PLAY:
+		_play_snd("cheer")
+	cheer_t = max(cheer_t, t)
+
+
+# comemoracao: o piloto vira a cabeca para tras (para a camera) com um sorrisao,
+# e levanta os bracos (CHEER_ARMS = quantos bracos sobem neste jogo)
+func _rider_anim(dt: float) -> void:
+	if rider == null:
+		return
+	cheer_t = max(0.0, cheer_t - dt)
+	var want := 1.0 if (cheer_t > 0.0 or state == WIN) else 0.0
+	cheer_k = lerp(cheer_k, want, min(1.0, dt * 10.0))
+	var st: Array = _seat()
+	for i in arms.size():
+		var sx := -1.0 if i == 0 else 1.0
+		var an: MeshInstance = arms[i]
+		var up: float = cheer_k if (i < CHEER_ARMS or state == WIN) else 0.0
+		an.rotation = Vector3(lerp(ARM_REST, 1.9 + sin(t_all * 17.0 + i * 1.4) * 0.35, up), 0.0, sx * -0.45 * up)
+	rider.translation.y = st[0].y + abs(sin(t_all * 13.0)) * 0.07 * cheer_k
+	var hm: Mesh = head_meshes[1 if cheer_k > 0.25 else 0]
+	if head.mesh != hm:
+		head.mesh = hm
+	if state == WIN:      # na vitoria o corpo todo vira para a camera
+		head.rotation = Vector3(0, sin(t_all * 6.0) * 0.25, sin(t_all * 9.0) * 0.12)
+	else:
+		head.rotation = Vector3(0.12 * cheer_k, -2.7 * cheer_k, sin(t_all * 11.0) * 0.1 * cheer_k)
+	var turn := PI if state == WIN else 0.0
+	rider.rotation.y = lerp(rider.rotation.y, turn, min(1.0, dt * 4.0))
+	rider.rotation.x = lerp(rider.rotation.x, 0.0 if state == WIN else st[1], min(1.0, dt * 4.0))
 
 
 func _veh_color() -> Color:
@@ -2669,6 +4161,7 @@ func _respawn_player() -> void:
 	trail.hue_variation_random = 1.0
 	trail.translation = TRAIL_POS
 	player.add_child(trail)
+	_make_rider(_veh_color())
 	_vehicle_extras()
 
 
@@ -2704,6 +4197,8 @@ func _start(i: int) -> void:
 	_play_snd("click")
 	_reset_run(i, 0.0)
 	state = PLAY
+	cam.h_offset = 0.0
+	cam.v_offset = 0.0
 	menu.visible = false
 	result.visible = false
 	hud.visible = true
@@ -2736,7 +4231,7 @@ func _finish() -> void:
 	res_title.text = _finish_text()
 	res_stars.n = st
 	res_stars.update()
-	res_coins.text = "+%d moedas!" % run_coins
+	res_coins.text = "+%d %s!" % [run_coins, COIN_NAME]
 
 
 # -------------------------------------------------------------- controle
@@ -2753,6 +4248,11 @@ func _unhandled_input(e: InputEvent) -> void:
 		if e.is_pressed():
 			_end_splash()
 		return
+	if state == PLAY and count_t <= 0.0 and e.is_pressed() and not e.is_echo():      # o botao: turbo / tiro
+		if e.is_action("ui_accept") or (e is InputEventKey and e.scancode in TECLAS_BOTAO) \
+				or (e is InputEventJoypadButton and e.button_index in JOY_BOTAO) or (e is InputEventMouseButton and e.button_index == BUTTON_RIGHT):
+			_action()
+			return
 	if e is InputEventMouseButton and e.button_index == BUTTON_LEFT:
 		touching = e.pressed
 		_steer_from(e.position.x)
@@ -2799,6 +4299,9 @@ func _process(dt: float) -> void:
 			var a := t_all * 0.4
 			cam.translation = player.translation + Vector3(sin(a) * 8.0, 2.6, cos(a) * 8.0)
 			cam.look_at(player.translation + Vector3(0, 0.1, 0), Vector3.UP)
+			# cada tela de menu mostra o veiculo num lugar: no meio, ao lado do painel, mais alto...
+			cam.h_offset = [0.0, -1.7, 0.0, 0.0][UI_LAYOUT]
+			cam.v_offset = [0.0, 0.0, -0.5, -0.7][UI_LAYOUT]
 			_menu_tick(dt)
 			if state == MENU:
 				_menu_flow(dt)
@@ -2842,6 +4345,7 @@ func _process(dt: float) -> void:
 			if MODO_FICHA and win_t > 10.0:      # volta sozinho para o menu
 				_go_menu()
 
+	_rider_anim(dt)
 	# so mostra (e gira) o que esta perto: menos draw calls
 	var show_far: float = [95.0, 115.0, 135.0][quality]
 	for o in objs:
@@ -2874,6 +4378,11 @@ func _place(dt: float) -> void:
 	cam.fov = lerp(cam.fov, clamp(62.0 + (speed - BASE_SPEED) * 0.9, 55.0, 80.0), min(1.0, dt * 3.0))
 
 
+func _burst_at(p: Vector3) -> void:
+	burst.translation = p
+	burst.restart()
+
+
 func _collide() -> void:
 	for o in objs:
 		if not o.on:
@@ -2893,6 +4402,8 @@ func _collide() -> void:
 				sparkle.translation = n.translation
 				sparkle.restart()
 				run_coins += 1
+				if run_coins % 10 == 0:
+					_cheer(0.8)
 				_play_snd("coin", 1.0 + (run_coins % 8) * 0.05)
 			else:
 				_hit(o)
