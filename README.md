@@ -14,17 +14,19 @@ Corrida pelo mundo contra 7 rivais com 7 carros de corrida maluca. O jogador gir
 - **Obstáculos**: cone, poça e batida em rival fazem perder velocidade, deixam o carro meio transparente e cada um tem o seu som.
 - **Efeitos próprios**: moedas douradas girando e labaredas ao pegar moedas e nas manobras.
 - **Pódio no final**: os 3 primeiros sobem nos degraus de ouro, prata e bronze, com troféu girando, chafariz de faíscas e fogos.
+- **Coleta caprichada**: a moeda brilha, dá um estouro colorido próprio do jogo e **voa até o placar**; 5 seguidas = **SEQUÊNCIA! +2**.
 - O piloto comemora só as jogadas boas, cada vez de um jeito (soco no ar, braços em V, aceno, dancinha, olhar para trás sorrindo). Quando bate, faz cara de "ai!".
 - **Tela própria deste jogo**: faixa quadriculada de corrida: cartões dos cenários embaixo, placar no alto.
 - **Som**: trilha própria (rock de corrida), motor próprio, efeitos e **som de ambiente de cada cenário** (`ambiente_N.ogg`: ondas, vento, pássaros, pinguins, grilos, cidade neon...).
 
 ## Como funciona na máquina
-1. Tela de abertura com o logo da Lazer & Sport. No **modo livre** (padrão) já vai para a escolha; no **modo ficha** pede o crédito.
-2. **Quem vai pilotar?** menino ou menina.
-3. Escolha do **carro**: as miniaturas de todos ficam lado a lado, o volante passa de uma para outra e o botão confirma (o modelo grande gira na vitrine).
-4. Escolha do **cenário**: a tela mostra a foto grande do cenário, com zoom lento, o nome, uma frase e o som daquele lugar.
-5. Partida de **3 minutos** (`TEMPO_FASE`), sem vidas: só pontos e tempo. Bater só deixa o veículo meio transparente por um instante.
-6. **Festa de chegada** própria do jogo e depois o resultado com estrelas. No modo livre o volante escolhe *Menu / De novo / Próxima* e o botão confirma; no modo ficha volta sozinho para o menu.
+1. Tela de abertura com o logo da Lazer & Sport e a **barra de carregamento**: o jogo monta tudo antes (cenários, veículos, pilotos, efeitos), para não travar depois.
+2. **Vitrine** (máquina parada): o jogo joga sozinho, trocando de veículo, piloto e cenário, com o nome do jogo e o chamado para jogar. O primeiro aperto do botão (ou a ficha, no modo ficha) começa.
+3. **Quem vai pilotar?** menino ou menina.
+4. Escolha do **carro**: as miniaturas de todos ficam lado a lado, o volante passa de uma para outra e o botão confirma (o modelo grande gira na vitrine).
+5. Escolha do **cenário**: a tela mostra a foto grande do cenário, com zoom lento, o nome, uma frase e o som daquele lugar.
+6. Partida de **3 minutos** (muda nas configurações), sem vidas: só pontos e tempo. Bater só deixa o veículo meio transparente por um instante.
+7. **Festa de chegada** própria do jogo e depois o resultado com estrelas. No modo livre o volante escolhe *Menu / De novo / Próxima* e o botão confirma; no modo ficha volta sozinho para o menu. Se ninguém apertar nada, depois de 15 s o jogo volta para a **vitrine**.
 
 Se a criança não apertar nada, cada escolha confirma sozinha em `TEMPO_ESCOLHA` segundos (10).
 
@@ -45,6 +47,8 @@ Para manutenção: no menu, aperte **Voltar/Esc 3 vezes em 2 segundos** para fec
 Os APKs são assinados com chave de **depuração** (para instalar direto na caixa). Para vender em loja, gere a sua chave de release (veja abaixo).
 
 ## Controle com Raspberry Pi Pico (volante + 1 botão + ficheiro)
+**Montagem passo a passo, desenho das ligações e o programa pronto do Pico: [MONTAGEM.md](MONTAGEM.md)** (pasta `montagem/`).
+
 O jogo aceita o Pico de dois jeitos (os dois ao mesmo tempo):
 
 **Pico como joystick USB (recomendado)**
@@ -56,12 +60,18 @@ O jogo aceita o Pico de dois jeitos (os dois ao mesmo tempo):
 
 - `CENTRO_AUTOMATICO := true`: ao ligar, o jogo lê onde o volante está parado e usa como centro (não precisa calibrar).
 - `CURSO_VOLANTE := 0.85`: quanto do giro já vira tudo (menor = mais sensível). `ZONA_MORTA := 0.06`: folga no meio.
-- `INVERTER_VOLANTE := true` se a direção sair trocada. Se o seu Pico manda o volante em outro eixo, troque `EIXO_VOLANTE` (1 = Y, 2 = Z...).
+- Se a direção sair trocada: **INVERTER VOLANTE** nas configurações (ou troque as pontas do potenciômetro). Se o seu Pico manda o volante em outro eixo, troque `EIXO_VOLANTE` (1 = Y, 2 = Z...).
 - `VOLANTE_MOUSE := true` se o seu Pico se apresenta como **mouse** (encoder que move o cursor para os lados).
 
 **Pico como teclado**: setas ou A/D = direção; Enter, Espaço, X, Z, Ctrl ou Shift = o botão; **5**, **C**, **F1** ou **5 do teclado numérico** = ficha (`TECLAS_FICHA`).
 
-**O padrão é o modo livre** (`MODO_FICHA := false`): joga sem ficha. Para máquina com moedeiro, ponha `MODO_FICHA := true`; aí `FICHAS_POR_PARTIDA := 1` define quantos créditos cada partida gasta.
+**O padrão é o modo livre**: joga sem ficha. Para máquina com moedeiro, mude **MODO DE JOGO → COM FICHA** nas configurações (e **FICHAS POR PARTIDA**).
+
+## Configurações (só o operador)
+- **Entrar**: segure o **BOTÃO por 4 segundos na abertura** (tela com o logo da Lazer & Sport, logo depois de ligar). Aparece "CONTINUE SEGURANDO" e depois "JÁ VAI ABRIR". Com teclado: **F2**; no controle remoto da TV Box: tecla **MENU**.
+- **Usar**: volante para os lados muda o valor; o **BOTÃO** vai para o próximo item; no último item, **SALVAR E SAIR**, o botão salva e volta para o jogo. (Teclado: setas, Enter; Esc salva e sai.)
+- **Itens**: tempo da partida (1 a 5 min), modo de jogo (LIVRE / COM FICHA), fichas por partida, volume, música, inverter volante, vitrine (o jogo jogando sozinho na espera), **teste do volante** (a bolinha anda junto com o volante), **contador** de partidas e fichas (segure o volante virado 1,5 s para zerar) e **padrão de fábrica** (idem).
+- Fica salvo na TV Box/PC e vale nas próximas vezes. Se ninguém mexer por 2 minutos, a tela salva e fecha sozinha.
 
 ## Como abrir e exportar no Godot
 1. Abra o Godot **3.6** → *Importar* → escolha o `project.godot` desta pasta → **F5** para jogar.
@@ -78,8 +88,9 @@ Para o APK, instale o Android SDK e um JDK e aponte em *Editor → Configuraçõ
 ## Ajustes (topo do script)
 | Constante | O que faz |
 |---|---|
-| `MODO_FICHA` | `false` = jogo livre (padrão); `true` = só joga com crédito do moedeiro |
-| `TEMPO_FASE` | duração da partida em segundos (180 = 3 minutos) |
+| `MODO_FICHA`, `TEMPO_FASE`, `FICHAS_POR_PARTIDA`, `INVERTER_VOLANTE`, `VITRINE` | **valores de fábrica**; o que o operador muda na tela de configurações vale por cima deles |
+| `PRECARREGAR` | `true` = monta tudo na abertura (trocar de cenário/veículo fica instantâneo) |
+| `PERFIL_PC` | `true` = no Windows enxerga mais longe e mostra mais detalhes; no APK fica sempre o perfil da Mali-450 |
 | `TELA_CHEIA` / `ESCONDER_MOUSE` | Windows em tela cheia / sem a setinha do mouse |
 | `SUAVIZAR` | anti-serrilhado MSAA 4x (ligado; na Mali-450 custa quase nada). Se a imagem falhar na sua caixa, ponha `false` |
 | `NITIDEZ_TOTAL` | `true` = desenha na resolução da TV; `false` = 720p esticado (mais leve) |
@@ -87,12 +98,18 @@ Para o APK, instale o Android SDK e um JDK e aponte em *Editor → Configuraçõ
 | `VOLUME_MUSICA` / `VOLUME_MOTOR` / `VOLUME_AMBIENTE` | volumes em dB |
 | `BICHOS` | pássaros, baleias, dragões e outros bichos animados |
 
-Como o jogo poupa a GPU: sem sombras em tempo real, luz por vértice, cenário fundido em blocos de 100 m (1 desenho por bloco), bichos parados que se mexem pela placa de vídeo (sem custo para o processador), peças longe da pista com menos polígonos e o veículo/piloto caprichados. Na escolha do cenário o 3D é desligado (só a foto aparece). Se o FPS cair abaixo de 24, o jogo reduz sozinho a distância de visão.
+## Duas versões: PC e TV Box
+- **PC (Windows, `.exe`)**: perfil alto. Enxerga cerca de 60% mais longe, mostra os enfeites de mais longe e usa anti-serrilhado 4x.
+- **TV Box (`.apk`, Mali-450)**: perfil leve, o mesmo jogo com a distância de visão e os detalhes na medida da GPU.
+
+O mesmo projeto gera as duas: o jogo vê sozinho onde está rodando (`PERFIL_PC`).
+
+Como o jogo poupa a GPU: sem sombras em tempo real, luz por vértice, cenário fundido em blocos de 100 m (1 desenho por bloco), bichos parados que se mexem pela placa de vídeo (sem custo para o processador), peças longe da pista com menos polígonos, efeitos animados só nas coisas que chamam atenção (moedas, portais, nuvem de raio) e o veículo/piloto caprichados. Tudo é montado na abertura, então a partida não para para carregar. Se o FPS cair abaixo de 24, o jogo reduz sozinho a distância de visão.
 
 ## Estado dos testes
-- Testado no Godot 3.6 em PC Linux com renderizador por software: abertura, escolhas, os 5 mundos jogados por um piloto automático de teste, a festa de chegada e a tela final, sem erro de script.
+- Testado no Godot 3.6 em PC Linux com renderizador por software: abertura, vitrine, escolhas, os 5 mundos jogados por um piloto automático de teste, coleta e efeitos, a festa de chegada, a tela final e a tela de configurações (entrar segurando o botão, mudar valores, salvar e sair), sem erro de script.
 - Exportação testada: o `.exe` e os `.apk` foram gerados e verificados (assinatura e manifesto). **O .exe não foi executado em Windows e o .apk não foi instalado em aparelho.**
-- **Ainda não foi testado em uma TV Box Mali-450 real**, nem com o Pico e o moedeiro de verdade, e os sons foram gerados por síntese e **não foram ouvidos**: faça esses testes antes de vender e ajuste as constantes acima se precisar.
+- **Ainda não foi testado em uma TV Box Mali-450 real**, nem com o Pico e o moedeiro de verdade (o programa do Pico em `montagem/pico` não foi rodado numa placa), e os sons foram gerados por síntese e **não foram ouvidos**: faça esses testes antes de vender e ajuste as constantes acima se precisar.
 
 ## Créditos
 Fonte do jogo sob licença SIL Open Font License (Google Fonts). Trilha, ambientes e efeitos: composição original gerada por síntese. Logo: Lazer & Sport.
