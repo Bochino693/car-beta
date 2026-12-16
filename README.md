@@ -1,95 +1,98 @@
 # Speed Kids
 
-Jogo 3D infantil da **Lazer & Sport** para máquina de ficha com TV Box (GPU Mali-450), feito em **Godot 3.6 / GLES2**. Também exporta para Windows (.exe).
+Jogo 3D infantil da **Lazer & Sport** para TV Box (GPU Mali-450) em máquina de ficha, feito em **Godot 3.6 / GLES2**.
 
-Corrida pelo mundo: o carro larga em 8º e a criança só vira o volante para ultrapassar todo mundo e chegar em 1º.
+Corrida pelo mundo contra 7 rivais com 7 carros de corrida maluca. O jogador gira o volante, ultrapassa todo mundo e tenta chegar em 1º.
 
 - **Controle**: só a direção (volante / guidão / manche) e **um botão**.
-- **O botão**: **Turbo** (o carro dá uma arrancada com chamas no escapamento).
-- **Coleta**: moedas douradas.
-- **Escolha**: com crédito, a criança escolhe **menino ou menina**, depois o **veículo** e depois o **mundo**, sempre virando a direção e confirmando no botão.
-- **Veículos**: Flecha (vermelho e branco com o dardo da Lazer & Sport no lugar do número), Bólido, Foguete, Tubarão, Monstrão, Calhambeque.
-- **5 mundos** (nenhum se repete entre os 4 jogos):
-  - **Praia**: farol, quiosques, pranchas de surfe, salva-vidas, guarda-sóis e gaivotas.
-  - **Egito**: pirâmides, esfinge, faraó, camelos, obeliscos e o falcão de Hórus voando acima de todos, o espírito que está sobre os homens.
-  - **Roma**: coliseu, templos, aquedutos, estátuas, fontes e pombos.
-  - **Castelo**: castelo medieval, cavaleiros, moinhos, ovelhas e um dragão no céu.
-  - **Japão**: pagodes, cerejeiras, portais torii, Monte Fuji e garças (o único mundo japonês dos 4 jogos).
-- Drift nas curvas e pirueta nas rampas; cones e poças atrapalham.
-- Rivais na pista: a posição aparece no card ("3º de 8").
-- **Sem vida e sem derrota**: ao bater, o veículo fica meio transparente e piscando por um instante (um susto) e perde ritmo. A partida é só **pontos + tempo**.
-- O piloto comemora as boas jogadas (sorri e levanta os braços).
-- **Placar deste jogo**: cards inclinados de corrida com faixa vermelha e xadrez; barra do percurso com carrinho e bandeira quadriculada. Os números brilham quando mudam e o relógio pisca nos últimos 10 segundos.
-- Telas com vida: partículas temáticas no menu, no carregamento e no resultado.
-- Trilha própria (`musica.ogg`), efeitos (`som_*.wav`) e som de motor próprio (`som_motor.wav`).
+- **O botão**: **Turbo** (carrega sozinho, até 3 guardados).
+- **Coleta**: moedas de corrida (com estrela em relevo).
+- **5 mundos**: Praia, Egito, Roma, Castelo, Japão.
+- **Posições na corrida**: ultrapassar sobe de posição ("Subiu para 3º!"); bater faz os rivais passarem ("Caiu para 5º!").
+- **Drift**: volante bem virado em velocidade solta fumaça dos pneus e vale moedas; **rampa de pirueta**: o carro salta e gira no ar.
+- 7 carros, todos com desenho próprio: **Speed** (carro-bala vermelho com barbatana e o dardo colorido da Lazer & Sport), **Motor X** (monoposto verde-limão de rodas expostas com o dardo em preto), Bólido, Foguete, Tubarão, Monstrão e Calhambeque.
+- **Obstáculos**: cone, poça e batida em rival fazem perder velocidade, deixam o carro meio transparente e cada um tem o seu som.
+- **Efeitos próprios**: moedas douradas girando e labaredas ao pegar moedas e nas manobras.
+- **Pódio no final**: os 3 primeiros sobem nos degraus de ouro, prata e bronze, com troféu girando, chafariz de faíscas e fogos.
+- O piloto comemora só as jogadas boas, cada vez de um jeito (soco no ar, braços em V, aceno, dancinha, olhar para trás sorrindo). Quando bate, faz cara de "ai!".
+- **Tela própria deste jogo**: faixa quadriculada de corrida: cartões dos cenários embaixo, placar no alto.
+- **Som**: trilha própria (rock de corrida), motor próprio, efeitos e **som de ambiente de cada cenário** (`ambiente_N.ogg`: ondas, vento, pássaros, pinguins, grilos, cidade neon...).
 
-## Como abrir
-1. Abra o Godot **3.6** → *Importar* → escolha o `project.godot` desta pasta.
-2. Aguarde a importação das imagens e sons (primeira vez) e aperte **F5**.
+## Como funciona na máquina
+1. Tela de abertura com o logo da Lazer & Sport. No **modo livre** (padrão) já vai para a escolha; no **modo ficha** pede o crédito.
+2. **Quem vai pilotar?** menino ou menina.
+3. Escolha do **carro**: as miniaturas de todos ficam lado a lado, o volante passa de uma para outra e o botão confirma (o modelo grande gira na vitrine).
+4. Escolha do **cenário**: a tela mostra a foto grande do cenário, com zoom lento, o nome, uma frase e o som daquele lugar.
+5. Partida de **3 minutos** (`TEMPO_FASE`), sem vidas: só pontos e tempo. Bater só deixa o veículo meio transparente por um instante.
+6. **Festa de chegada** própria do jogo e depois o resultado com estrelas. No modo livre o volante escolhe *Menu / De novo / Próxima* e o botão confirma; no modo ficha volta sozinho para o menu.
 
-Todo o jogo está em um único script (`speed_kids.gd`), sem cenas prontas: o `Main.tscn` é só um nó vazio com o script.
-As imagens, a fonte e os sons são opcionais: se algum arquivo faltar, o jogo usa uma versão simples feita por código.
+Se a criança não apertar nada, cada escolha confirma sozinha em `TEMPO_ESCOLHA` segundos (10).
 
-## Exportar: APK (TV Box) e EXE (Windows)
-O projeto já vem com o `export_presets.cfg` pronto, com dois perfis:
+## Arquivos prontos (pasta de downloads)
+| Arquivo | Para quê |
+|---|---|
+| `SpeedKids.exe` | Windows 64 bits, um arquivo só, abre em **tela cheia** (F11 alterna), com o ícone do jogo |
+| `SpeedKids.apk` | TV Box: aparece na lista de apps e também no início das caixas com **Android TV** |
+| `SpeedKids_quiosque.apk` | TV Box em **modo quiosque**: o jogo vira a tela inicial da caixa (ligou, abriu o jogo) |
 
-| Perfil | Saída | Detalhes |
+### Modo quiosque (TV Box abre direto no jogo)
+O Android não deixa um app abrir sozinho só por ter sido instalado; o jeito certo é o jogo ser a **tela inicial**:
+1. Instale o `SpeedKids_quiosque.apk` (no lugar do APK comum, não os dois).
+2. Aperte a tecla **Home/Início** do controle remoto: a caixa pergunta qual tela inicial usar → escolha **Speed Kids** → **Sempre**.
+3. Pronto: ao ligar a TV Box o jogo abre sozinho, em tela cheia imersiva, e a tecla Home volta para o jogo.
+
+Para manutenção: no menu, aperte **Voltar/Esc 3 vezes em 2 segundos** para fechar o jogo. Para desfazer o quiosque: *Configurações → Apps → Speed Kids → Abrir por padrão → Limpar padrões*, ou pelo cabo: `adb uninstall br.com.lazersport.speedkids`.
+Os APKs são assinados com chave de **depuração** (para instalar direto na caixa). Para vender em loja, gere a sua chave de release (veja abaixo).
+
+## Controle com Raspberry Pi Pico (volante + 1 botão + ficheiro)
+O jogo aceita o Pico de dois jeitos (os dois ao mesmo tempo):
+
+**Pico como joystick USB (recomendado)**
+| Entrada do Pico | No jogo | Constante (topo do script) |
 |---|---|---|
-| **Android (TV Box Mali-450)** | `build/speed_kids.apk` | ARM 32 bits (armeabi-v7a) + ARM 64 bits, OpenGL ES 2.0, tela cheia imersiva, Android 4.4 ou mais novo |
-| **Windows Desktop** | `build/speed_kids.exe` | 64 bits, um arquivo só (o pacote do jogo vai embutido no .exe) |
+| Eixo X (potenciômetro/encoder do volante) | direção | `EIXO_VOLANTE := 0` |
+| Botões 0 a 7 | **o botão** (turbo / tiro / pulo / confirmar) | `JOY_BOTAO` |
+| Botões 8 a 11 | **ficha**: cada pulso do moedeiro = 1 crédito | `JOY_FICHA` |
 
-Passo a passo no Godot 3.6:
-1. *Editor → Gerenciar Modelos de Exportação* → baixe os modelos da versão 3.6.
-2. Só para o APK: instale o **Android SDK** (platform-tools + build-tools) e um **JDK**; em *Editor → Configurações do Editor → Exportar → Android* aponte a pasta do SDK e o keystore de depuração.
-3. *Projeto → Exportar* → escolha o perfil → **Exportar Projeto**.
+- `CENTRO_AUTOMATICO := true`: ao ligar, o jogo lê onde o volante está parado e usa como centro (não precisa calibrar).
+- `CURSO_VOLANTE := 0.85`: quanto do giro já vira tudo (menor = mais sensível). `ZONA_MORTA := 0.06`: folga no meio.
+- `INVERTER_VOLANTE := true` se a direção sair trocada. Se o seu Pico manda o volante em outro eixo, troque `EIXO_VOLANTE` (1 = Y, 2 = Z...).
+- `VOLANTE_MOUSE := true` se o seu Pico se apresenta como **mouse** (encoder que move o cursor para os lados).
 
-Pela linha de comando:
+**Pico como teclado**: setas ou A/D = direção; Enter, Espaço, X, Z, Ctrl ou Shift = o botão; **5**, **C**, **F1** ou **5 do teclado numérico** = ficha (`TECLAS_FICHA`).
+
+**O padrão é o modo livre** (`MODO_FICHA := false`): joga sem ficha. Para máquina com moedeiro, ponha `MODO_FICHA := true`; aí `FICHAS_POR_PARTIDA := 1` define quantos créditos cada partida gasta.
+
+## Como abrir e exportar no Godot
+1. Abra o Godot **3.6** → *Importar* → escolha o `project.godot` desta pasta → **F5** para jogar.
+2. Todo o jogo está em um único script (`speed_kids.gd`); o `Main.tscn` é só um nó vazio com o script. Imagens, fonte e sons são opcionais (sem o arquivo, o jogo usa uma versão feita por código).
+3. Exportar: *Projeto → Exportar* → perfil **Windows Desktop** ou **Android (TV Box Mali-450)** (ARM 32 + 64 bits, OpenGL ES 2.0, tela cheia imersiva). Pela linha de comando:
 
 ```
-godot --no-window --export "Windows Desktop" build/speed_kids.exe
-godot --no-window --export-debug "Android (TV Box Mali-450)" build/speed_kids.apk
+godot --no-window --export "Windows Desktop" build/SpeedKids.exe
+godot --no-window --export-debug "Android (TV Box Mali-450)" build/SpeedKids.apk
 ```
 
-Para vender/instalar em definitivo, crie o **seu keystore de release** e preencha em *Exportar → Android → Keystore → Release* (não suba o keystore para o GitHub; o `.gitignore` já barra `*.keystore`).
-Em caixas com a tela inicial "Android TV", um APK comum pode não aparecer na fileira principal: abra pela lista de aplicativos ou configure para iniciar sozinho.
+Para o APK, instale o Android SDK e um JDK e aponte em *Editor → Configurações do Editor → Exportar → Android*. Para a versão de loja, crie o **seu keystore de release** (não suba o keystore para o GitHub; o `.gitignore` já barra `*.keystore`).
 
-## Ícones
-- `icon.png` (256) é o ícone da janela e do projeto; `icone_192.png` é o ícone do APK; `icone_frente.png` + `icone_fundo.png` formam o ícone adaptativo do Android 8+.
-- O `.exe` exportado pelo Godot 3.6 sai com o ícone padrão do Godot (trocar exige rcedit + wine). Os `.exe` prontos desta entrega já vêm com o ícone do jogo gravado (16 a 256 px).
+## Ajustes (topo do script)
+| Constante | O que faz |
+|---|---|
+| `MODO_FICHA` | `false` = jogo livre (padrão); `true` = só joga com crédito do moedeiro |
+| `TEMPO_FASE` | duração da partida em segundos (180 = 3 minutos) |
+| `TELA_CHEIA` / `ESCONDER_MOUSE` | Windows em tela cheia / sem a setinha do mouse |
+| `SUAVIZAR` | anti-serrilhado MSAA 4x (ligado; na Mali-450 custa quase nada). Se a imagem falhar na sua caixa, ponha `false` |
+| `NITIDEZ_TOTAL` | `true` = desenha na resolução da TV; `false` = 720p esticado (mais leve) |
+| `CENARIO_CAPRICHADO` / `VER_LONGE` | cenário arredondado / distância de visão |
+| `VOLUME_MUSICA` / `VOLUME_MOTOR` / `VOLUME_AMBIENTE` | volumes em dB |
+| `BICHOS` | pássaros, baleias, dragões e outros bichos animados |
 
-## Máquina de ficha (crédito)
-- `MODO_FICHA := true`: o jogo só começa com crédito.
-- O crédito entra pelas teclas **5**, **C**, **5 do teclado numérico** ou **F1**, ou pelo botão **Select** do joystick. Ligue o moedeiro/noteiro em uma dessas entradas.
-- Se a criança não apertar nada, cada escolha confirma sozinha em `TEMPO_ESCOLHA` segundos.
-- No fim da partida a tela de resultado volta sozinha para o menu.
+Como o jogo poupa a GPU: sem sombras em tempo real, luz por vértice, cenário fundido em blocos de 100 m (1 desenho por bloco), bichos parados que se mexem pela placa de vídeo (sem custo para o processador), peças longe da pista com menos polígonos e o veículo/piloto caprichados. Na escolha do cenário o 3D é desligado (só a foto aparece). Se o FPS cair abaixo de 24, o jogo reduz sozinho a distância de visão.
 
-## Controle
-- Direção: volante/joystick USB (eixo 0), setas ou A/D, D-pad do controle remoto, ou dedo/mouse. O veículo acelera sozinho.
-- O botão: Enter/Espaço/OK do controle, teclas X, Z, Ctrl, Shift ou os botões 0, 1, 2, 3, 5, 7 do joystick.
+## Estado dos testes
+- Testado no Godot 3.6 em PC Linux com renderizador por software: abertura, escolhas, os 5 mundos jogados por um piloto automático de teste, a festa de chegada e a tela final, sem erro de script.
+- Exportação testada: o `.exe` e os `.apk` foram gerados e verificados (assinatura e manifesto). **O .exe não foi executado em Windows e o .apk não foi instalado em aparelho.**
+- **Ainda não foi testado em uma TV Box Mali-450 real**, nem com o Pico e o moedeiro de verdade, e os sons foram gerados por síntese e **não foram ouvidos**: faça esses testes antes de vender e ajuste as constantes acima se precisar.
 
-## Configurações (no topo do script)
-| Constante | Padrão | O que faz |
-|---|---|---|
-| `MODO_FICHA` | `true` | só joga com crédito (máquina). `false` = jogo livre, para uso em casa |
-| `TEMPO_FASE` | `180.0` | duração de cada partida em segundos (180 = 3 min). A pista é montada no tamanho certo |
-| `VOLTAS` | `0` | voltas no circuito por partida; 0 = automático (uma volta a cada ~50 s) |
-| `TEMPO_ESCOLHA` | `10.0` | segundos em cada tela de escolha; depois confirma sozinho |
-| `TECLAS_FICHA` / `JOY_FICHA` | 5, C, 5 numérico, F1 / Select | entradas que contam crédito (ligue o moedeiro/noteiro numa delas) |
-| `TECLAS_BOTAO` / `JOY_BOTAO` | X, Z, Ctrl, Shift / 0,1,2,3,5,7 | o que vale como "o botão" (além de Enter/Espaço/OK) |
-| `MOSTRAR_DICA_BOTAO` | `false` | `true` escreve a função do botão na tela |
-| `MUSICA` / `VOLUME_MUSICA` | `true` / `-7.0` | trilha sonora e volume em dB |
-| `MOTOR` / `VOLUME_MOTOR` | `true` / `-13.0` | som do motor (cada jogo tem o seu) e volume em dB |
-| `BICHOS` | `true` | bichos animados no céu e na água |
-| `DETALHE_PERTO` | `150.0` | metros à frente em que os enfeites pequenos aparecem (menos = mais leve) |
-| `VER_LONGE` | `250.0` | alcance da câmera / começo da neblina |
-| `NITIDEZ_TOTAL` | `true` | desenha na resolução real da TV (sem pixelado); `false` = 720p esticado, mais leve |
-| `SUAVIZAR_FXAA` / `SUAVIZAR` | `false` | anti-serrilhado FXAA / MSAA 4x: teste na sua TV box antes de ligar |
-| `CENARIO_CAPRICHADO` | `true` | cenário com formas arredondadas; `false` = mais leve |
-| `CEU_SIMPLES` | `false` | céu de cor única (ainda mais leve) |
-
-## Desempenho na Mali-450
-- O cenário é montado em blocos de 100 m (um desenho por bloco) e **só o que está perto da câmera é desenhado**; os enfeites pequenos só aparecem nos últimos `DETALHE_PERTO` metros.
-- Peças de fundo (montanhas, florestas, cidades distantes) usam versões mais simples: não se vê de perto, então não gastam polígono.
-- Veículos, pilotos e bichos ficam com a malha mais caprichada (são o que a criança olha).
-- Se o FPS cair abaixo de 24 por alguns segundos, o jogo diminui sozinho o alcance da visão para não travar.
-- Os cards do placar, a barra do percurso e as partículas das telas são desenhados em vetor (nítidos em 720p e 1080p, sem imagem pixelada).
+## Créditos
+Fonte do jogo sob licença SIL Open Font License (Google Fonts). Trilha, ambientes e efeitos: composição original gerada por síntese. Logo: Lazer & Sport.
