@@ -83,6 +83,8 @@ var rivals := []
 var turbo_t := 0.0
 var safe_t := 0.0
 var spin := 0.0
+var skid_t := 0.0     # derrapando no oleo
+var skid_s := 1.0     # para que lado o rabo do carro saiu primeiro
 var rank := 8
 var boosts := 3
 var boost_t := 0.0
@@ -253,6 +255,8 @@ func _pilot(y: float, z: float, c: Color) -> void:
 # rodas da frente soltas com para-lamas de moto, traseira larga escondendo as rodas,
 # barbatana dorsal com o dardo da Lazer & Sport e escapes laterais cromados.
 func _car_speed(c: Color) -> void:
+	# pintura classica de corrida: carroceria branca com detalhes vermelhos (faixa no capo,
+	# faixa baixa nas laterais, para-lamas e barbatana); o vermelho do piloto/HUD continua em c
 	var red := c
 	var white := Color(0.97, 0.97, 0.98)
 	var dark := Color(0.2, 0.2, 0.24)
@@ -260,7 +264,7 @@ func _car_speed(c: Color) -> void:
 			[-1.2, 0.68, 0.6, 0.29, 0.3, 3.2, 3.5], [-0.3, 0.71, 0.7, 0.28, 0.32, 3.5, 4], [0.6, 0.74, 0.94, 0.3, 0.34, 3.5, 4],
 			[1.4, 0.76, 1.1, 0.33, 0.36, 3.5, 4], [2.1, 0.76, 1.08, 0.31, 0.34, 3.2, 3.5], [2.55, 0.74, 0.8, 0.25, 0.28, 2.8, 3],
 			[2.8, 0.72, 0.3, 0.12, 0.14, 2.2, 2.4], [2.88, 0.72, 0.05, 0.04, 0.05, 2, 2]],
-			red, Vector3(), Vector3(), 30, [[0.43, dark]], [0.16, white])
+			white, Vector3(), Vector3(), 30, [[0.43, dark], [0.55, red]], [0.17, red])
 	# grade cromada de barras deitadas e para-choque
 	_ell(Vector3(0.27, 0.12, 0.05), Vector3(0, 0.56, -2.66), C_DARK, 14, 6)
 	for k in 3:
@@ -304,7 +308,7 @@ func _car_speed(c: Color) -> void:
 	_xf_pop()
 	# encosto e barbatana dorsal (o dardo vai dos dois lados dela)
 	_loft([[0.72, 1.0, 0.08, 0.1, 0.02, 2.2, 4], [0.95, 1.0, 0.22, 0.3, 0.02, 2.4, 4], [1.4, 1.02, 0.16, 0.2, 0.02, 2.4, 4], [1.9, 1.02, 0.06, 0.05, 0.02]],
-			red, Vector3(), Vector3(), 16, [], [0.06, white])
+			white, Vector3(), Vector3(), 16, [], [0.06, red])
 	_extrude([Vector2(1.05, 1.02), Vector2(1.7, 1.3), Vector2(2.45, 1.74), Vector2(2.74, 1.74), Vector2(2.8, 1.0)], 0.07, 0.03, red)
 	_tube([Vector3(0, 1.3, 1.7), Vector3(0, 1.74, 2.45), Vector3(0, 1.75, 2.74)], 0.04, white, 6)
 	# escape central e tampa do tanque
@@ -556,6 +560,7 @@ func _start_vars() -> void:
 	turbo_t = 0.0
 	safe_t = 0.0
 	spin = 0.0
+	skid_t = 0.0
 	rank = 8
 	last_rank = 8
 	boosts = 3
@@ -567,11 +572,12 @@ func _start_vars() -> void:
 	roll_p = -1.0
 	win_speed = 0.0
 	rivals.clear()
-	# os rivais largam na frente, em grade; o jogador vai passando um por um ate perto do fim
+	# grade de largada: os rivais em pares na frente do jogador (ele larga em ultimo, no meio);
+	# o jogador vai passando um por um ate perto do fim
 	var vp: float = level_len / tempo_fase
 	var when := [0.07, 0.16, 0.27, 0.4, 0.54, 0.7, 0.9]
 	for k in 7:
-		var gap: float = 14.0 + k * 9.0
+		var gap: float = 8.0 + int(k / 2) * 8.0 + (4.0 if k % 2 == 1 else 0.0)
 		var v: float = vp - gap / (tempo_fase * when[k])
 		var n := MeshInstance.new()
 		var hi := _vehicle_mesh(RIVAL_COLORS[k], true, (k + 1) % MODELS.size())
@@ -579,7 +585,9 @@ func _start_vars() -> void:
 		n.mesh = lo
 		n.material_override = gmat
 		objs_root.add_child(n)
-		rivals.append({"n": n, "d": gap, "v": v, "ph": randf() * TAU, "lat": 0.0, "hi": hi, "lo": lo, "surge": 0.0})
+		var gl: float = -2.7 if k % 2 == 0 else 2.7
+		rivals.append({"n": n, "d": gap, "v": v, "ph": randf() * TAU, "lat": gl, "hi": hi, "lo": lo, "surge": 0.0,
+				"s": 0.0, "gl": gl, "go": 0.0, "off": 0.0, "pv": 0.0})
 	_bm = model_i      # os rivais usam outras malhas: o piloto volta a sentar no carro escolhido
 	_rivals(0.0)
 
@@ -642,9 +650,20 @@ func m_jump() -> void:
 		_box(Vector3(0.2, 1.3, 0.2), Vector3(sx * 1.7, 0.65, -2.05), Color(1.0, 0.85, 0.2))
 
 
-func m_puddle() -> void:
-	_cyl(1.7, 1.7, 0.05, Vector3(0, 0.03, 0), Color(0.3, 0.65, 1.0), Vector3(), 10)
-	_cyl(0.9, 0.9, 0.06, Vector3(0.5, 0.04, 0.3), Color(0.6, 0.85, 1.0), Vector3(), 8)
+func m_puddle() -> void:      # mancha de oleo: preta, irregular, com brilho furta-cor por cima
+	var oil := Color(0.035, 0.03, 0.05)
+	_cyl(1.55, 1.55, 0.04, Vector3(0, 0.025, 0), oil, Vector3(), 14)
+	_cyl(1.05, 1.05, 0.04, Vector3(1.0, 0.026, 0.7), oil, Vector3(), 12)
+	_cyl(0.95, 0.95, 0.04, Vector3(-0.9, 0.027, -0.8), oil, Vector3(), 12)
+	_cyl(0.6, 0.6, 0.04, Vector3(1.55, 0.028, -0.6), oil, Vector3(), 10)
+	_cyl(0.5, 0.5, 0.04, Vector3(-1.3, 0.029, 0.9), oil, Vector3(), 10)
+	for p in [[0.18, Vector3(2.1, 0.0, 0.2)], [0.14, Vector3(-1.9, 0.0, -0.1)], [0.12, Vector3(0.3, 0.0, 1.95)], [0.15, Vector3(-0.4, 0.0, -1.95)]]:
+		_cyl(p[0], p[0], 0.04, p[1] + Vector3(0, 0.025, 0), oil, Vector3(), 8)      # respingos
+	# reflexo de arco-iris do oleo (roxo, azul-petroleo e dourado bem escuros)
+	_cyl(0.75, 0.75, 0.04, Vector3(-0.3, 0.05, 0.2), Color(0.2, 0.08, 0.3), Vector3(), 12)
+	_cyl(0.45, 0.45, 0.04, Vector3(0.45, 0.06, -0.25), Color(0.05, 0.24, 0.26), Vector3(), 10)
+	_cyl(0.3, 0.3, 0.04, Vector3(1.0, 0.055, 0.8), Color(0.3, 0.24, 0.05), Vector3(), 8)
+	_cyl(0.12, 0.12, 0.04, Vector3(-0.55, 0.07, 0.45), Color(0.55, 0.55, 0.65), Vector3(), 6)      # brilho
 
 
 func _hit(o: Dictionary) -> void:
@@ -680,18 +699,20 @@ func _hit(o: Dictionary) -> void:
 				roll_p = 0.0
 				_play_snd("turbo", 1.3)
 				_say("Uhuu!")
-		"puddle":
+		"puddle":      # oleo: derrapa, rabeia e perde velocidade
 			if py > 0.6:
 				return
 			o.on = false
-			spin = TAU
-			speed *= 0.6
+			skid_s = 1.0 if randf() < 0.5 else -1.0
+			skid_t = 1.3
+			speed *= 0.55
+			push_v = skid_s * 6.0      # escorrega de lado
+			m_roll_v += skid_s * 0.8
 			shake = 0.3
 			if safe_t <= 0.0:
 				safe_t = 0.7
 				_hurt(0.8)
-			_play_snd("poca", rand_range(0.95, 1.08))
-			_say("Splash!")
+			_play_snd("oleo", rand_range(0.95, 1.05))
 
 
 # batida: quem vinha logo atras aproveita e passa (perde posicao, mas da para recuperar)
@@ -706,15 +727,24 @@ func _on_hurt() -> void:
 
 func _rivals(dt: float) -> void:
 	rank = 1
+	bump_t = max(0.0, bump_t - dt)
+	var racing: bool = state != PLAY or count_t <= 0.0      # na contagem ficam parados na grade
 	for r in rivals:
 		r.surge = max(0.0, r.surge - dt)
-		r.d += (r.v + (17.0 if r.surge > 0.0 else 0.0)) * dt
-		r.lat = sin(t_all * 0.6 + r.ph) * 4.2
+		if racing and dt > 0.0:      # arrancam do zero e vao saindo da grade para a sua linha
+			var want: float = r.v + (17.0 if r.surge > 0.0 else 0.0)
+			r.s = move_toward(r.s, want, dt * (22.0 if r.surge > 0.0 or r.s > want else 9.0))
+			r.go = min(1.0, r.go + dt * 0.3)
+		r.d += r.s * dt
+		r.pv = lerp(r.pv, 0.0, min(1.0, dt * 4.0))
+		r.off = (r.off + r.pv * dt) * (1.0 - min(1.0, dt * 0.7))      # depois do empurrao volta devagar
+		var g: float = r.go * r.go * (3.0 - 2.0 * r.go)
+		r.lat = clamp(lerp(r.gl, sin(t_all * 0.6 + r.ph) * 4.2, g) + r.off, -ROAD_HALF + 1.0, ROAD_HALF - 1.0)
 		var n: MeshInstance = r.n
-		n.translation = _pos(r.d, r.lat, abs(sin(t_all * 15.0 + r.ph)) * 0.03)
+		n.translation = _pos(r.d, r.lat, abs(sin(t_all * 15.0 + r.ph)) * 0.03 * min(1.0, r.s * 0.2))
 		# os rivais tambem viram o carro para onde vao e balancam na curva
-		var dl: float = cos(t_all * 0.6 + r.ph) * 2.5
-		n.rotation.y = _yaw(r.d) - atan(dl / r.v)
+		var dl: float = cos(t_all * 0.6 + r.ph) * 2.5 * g + r.pv
+		n.rotation.y = _yaw(r.d) - atan(dl / max(r.s, 6.0))
 		n.rotation.z = dl * 0.014
 		n.visible = r.d - pd < cam.far and r.d - pd > -CAM_BACK - 6.0
 		var m_want: Mesh = r.hi if abs(r.d - pd) < 22.0 else r.lo     # caprichado so de perto
@@ -722,19 +752,16 @@ func _rivals(dt: float) -> void:
 			n.mesh = m_want
 		if r.d > pd:
 			rank += 1
-		if state == PLAY and safe_t <= 0.0 and r.surge <= 0.0 and py < 1.2 and abs(r.d - pd) < 3.6 and abs(r.lat - lat) < 1.9:
-			speed *= 0.55
-			squash = 1.0
-			safe_t = 1.0
-			_hurt(1.0)
-			shake = 0.5
-			push_v = 7.0 if lat > r.lat else -7.0      # esbarrao: empurra de lado
-			m_roll_v += 1.2 if lat > r.lat else -1.2
-			_play_snd("lataria", rand_range(0.95, 1.05))
-			_say("Bateu!")
+		if state == PLAY and count_t <= 0.0:
+			if _esbarra(r, 4.0, 2.0, "lataria", 1.0) > 9.0 and safe_t <= 0.0:
+				safe_t = 1.0      # batida forte: o susto (meio transparente) e quem vem atras aproveita
+				_hurt(0.8)
 
 
 func _menu_tick(_dt: float) -> void:
+	if state == PLAY:      # contagem: a grade de largada aparece parada na frente
+		_rivals(0.0)
+		return
 	for r in rivals:      # no menu os rivais saem da frente da vitrine
 		r.n.visible = false
 
@@ -752,6 +779,11 @@ func _play(dt: float) -> void:
 	pd += speed * dt
 	_drive(12.0, ROAD_HALF - 1.1, dt)
 	spin = move_toward(spin, 0.0, dt * 9.0)
+	if skid_t > 0.0:      # derrapando no oleo: o rabo vai e volta, cada vez menos, e o carro escorrega
+		skid_t = max(0.0, skid_t - dt)
+		var k: float = skid_t / 1.3
+		spin = sin((1.3 - skid_t) * 11.0) * 0.55 * k * skid_s
+		speed = min(speed, BASE_SPEED * (0.55 + 0.45 * (1.0 - k)))
 	# pulo com pirueta
 	var roll_z := 0.0
 	if py > 0.0 or vy > 0.0:
@@ -797,7 +829,7 @@ func _play(dt: float) -> void:
 		drift_t = 0.0
 		drift_pay = 0.0
 	for p in smoke:
-		p.emitting = sliding
+		p.emitting = sliding or skid_t > 0.35      # pneu cantando no oleo tambem solta fumaca
 	var slide: float = clamp(drift_t * 2.0, 0.0, 1.0)
 	# carroceria: rola para fora na curva, empina na arrancada/turbo, mergulha na freada
 	var air_pitch: float = clamp(vy * 0.018, -0.22, 0.25) if py > 0.0 else 0.0
@@ -1277,12 +1309,16 @@ class UiFx extends Control:
 	var parts := []
 	func _seed(p: Array, sz: Vector2, top: bool) -> void:
 		p[0] = randf() * sz.x
-		p[1] = (randf() * sz.y) if top else (sz.y + 20.0 if style == 1 or style == 3 else -20.0)
+		p[1] = (randf() * sz.y) if top else -20.0
 		if style == 2:
 			p[0] = (randf() * sz.x) if top else -160.0
 			p[1] = randf() * sz.y * 0.8
 		p[2] = randf()
 		p[3] = randf() * TAU
+		if style == 1 or style == 3:      # nascem em qualquer lugar da tela, acendem, vivem um pouco e somem
+			p[1] = randf() * sz.y
+			p[5] = rand_range(2.2, 4.5)
+			p[4] = (randf() * p[5]) if top else 0.0
 	func _process(dt: float) -> void:
 		if not is_visible_in_tree():
 			return
@@ -1291,8 +1327,8 @@ class UiFx extends Control:
 		if sz.x < 10.0:
 			return
 		if parts.empty():
-			for k in [22, 26, 7, 24][style]:
-				var p := [0.0, 0.0, 0.0, 0.0]
+			for k in [22, 22, 7, 18][style]:
+				var p := [0.0, 0.0, 0.0, 0.0, 0.0, 1.0]
 				_seed(p, sz, true)
 				parts.append(p)
 		for p in parts:
@@ -1304,19 +1340,20 @@ class UiFx extends Control:
 					if p[0] < -200.0:
 						p[0] = sz.x + randf() * 300.0
 						p[1] = randf() * sz.y
-				1:
-					p[1] -= 90.0 * sp * dt
-					p[0] += sin(t * 2.0 + p[3]) * 20.0 * dt
-					if p[1] < -20.0:
+				1:      # brilho neon: anda devagar para o lado
+					p[4] += dt
+					p[0] -= (14.0 + 30.0 * p[2]) * dt
+					if p[4] > p[5]:
 						_seed(p, sz, false)
 				2:
 					p[0] += 22.0 * sp * dt
 					if p[0] > sz.x + 160.0:
 						_seed(p, sz, false)
-				_:
-					p[1] -= 70.0 * sp * dt
-					p[0] += sin(t * 2.4 + p[3]) * 26.0 * dt
-					if p[1] < -30.0:
+				_:      # bolha de sabao: sobe devagar balancando e estoura (some)
+					p[4] += dt
+					p[1] -= 16.0 * sp * dt
+					p[0] += sin(t * 1.6 + p[3]) * 10.0 * dt
+					if p[4] > p[5]:
 						_seed(p, sz, false)
 		update()
 	func _draw() -> void:
@@ -1337,12 +1374,18 @@ class UiFx extends Control:
 								var o: Vector2 = pos + ux * (i - 1) + uy * (j - 1)
 								var cl: Color = Color.white if (i + j) % 2 == 0 else Color(0.1, 0.1, 0.12)
 								draw_colored_polygon(PoolVector2Array([o, o + ux, o + ux + uy, o + uy]), Color(cl.r, cl.g, cl.b, 0.75))
-				1:
+				1:      # brilhinho neon de 4 pontas, fino e nitido
 					var cl2: Color = [acc, Color(1.0, 0.3, 0.85), Color(0.3, 0.95, 1.0)][int(k * 2.99)]
-					var a2: float = 0.45 + 0.4 * sin(t * 6.0 + p[3])
-					draw_line(pos, pos + Vector2(0, 16.0 + k * 20.0), Color(cl2.r, cl2.g, cl2.b, a2 * 0.5), 2.0)
-					draw_circle(pos, 2.0 + k * 2.5, Color(cl2.r, cl2.g, cl2.b, a2))
-					draw_circle(pos, 1.2 + k, Color(1, 1, 1, a2))
+					var life: float = sin(PI * clamp(p[4] / p[5], 0.0, 1.0))
+					var a2: float = life * (0.65 + 0.35 * sin(t * 7.0 + p[3]))
+					var s: float = 6.0 + k * 10.0
+					var c2 := Color(cl2.r, cl2.g, cl2.b, a2 * 0.85)
+					draw_line(pos - Vector2(s, 0), pos + Vector2(s, 0), c2, 2.0, true)
+					draw_line(pos - Vector2(0, s * 1.25), pos + Vector2(0, s * 1.25), c2, 2.0, true)
+					var d2: float = s * 0.38
+					draw_line(pos - Vector2(d2, d2), pos + Vector2(d2, d2), Color(cl2.r, cl2.g, cl2.b, a2 * 0.5), 1.4, true)
+					draw_line(pos - Vector2(d2, -d2), pos + Vector2(d2, -d2), Color(cl2.r, cl2.g, cl2.b, a2 * 0.5), 1.4, true)
+					draw_circle(pos, 1.6 + k * 0.8, Color(1, 1, 1, a2))
 				2:
 					var s2: float = 40.0 + k * 50.0
 					var ca := Color(1, 1, 1, 0.22 + k * 0.12)
@@ -1354,9 +1397,12 @@ class UiFx extends Control:
 					draw_line(st - Vector2(7, 0), st + Vector2(7, 0), Color(1, 1, 0.8, tw), 2.0)
 					draw_line(st - Vector2(0, 7), st + Vector2(0, 7), Color(1, 1, 0.8, tw), 2.0)
 				_:
-					var r: float = 4.0 + k * 10.0
-					draw_arc(pos, r, 0.0, TAU, 18, Color(1, 1, 1, 0.55), 2.0, true)
-					draw_circle(pos + Vector2(-r * 0.35, -r * 0.35), r * 0.22, Color(1, 1, 1, 0.7))
+					var life3: float = clamp(p[4] / p[5], 0.0, 1.0)
+					var a3: float = min(1.0, life3 * 5.0) * (1.0 - pow(life3, 6.0))      # aparece rapido, some no fim
+					var r: float = (5.0 + k * 11.0) * (0.6 + 0.4 * min(1.0, life3 * 5.0))
+					draw_arc(pos, r, 0.0, TAU, 24, Color(0.85, 1.0, 1.0, 0.6 * a3), 2.0, true)
+					draw_arc(pos, r * 0.72, 3.6, 4.6, 8, Color(1, 1, 1, 0.45 * a3), 1.5, true)
+					draw_circle(pos + Vector2(-r * 0.35, -r * 0.35), r * 0.2, Color(1, 1, 1, 0.75 * a3))
 
 
 class CoinIcon extends Control:
@@ -1577,6 +1623,7 @@ var blob_mat: SpatialMaterial
 var glow_mat: SpatialMaterial
 var star_mat: SpatialMaterial
 var burst2: CPUParticles      # segunda camada do estouro (labaredas, anel de energia, bolhas)
+var glint_mat: SpatialMaterial      # brilhinho de 4 pontas (coleta)
 var tex_title: Texture
 var tex_cover: Texture
 var tex_thumbs := []
@@ -1594,6 +1641,8 @@ var coin_streak := 0            # pegas seguidas sem deixar nenhuma passar
 var coin_ring: CPUParticles    # anel que abre na moeda (cada moeda de uma cor)
 var portal_stars: CPUParticles # chuva de estrelas do portal / arco / turbo
 var portal_rings: CPUParticles # aneis de choque do portal
+var bump_fx: CPUParticles     # faiscas da batida entre veiculos
+var bump_t := 0.0             # intervalo entre dois sons de batida
 var fx_flash: ColorRect        # clarao colorido na tela
 var fx_flash_tw: SceneTreeTween
 var hud_logo: Control          # dardo L&S discreto no canto do jogo
@@ -1626,11 +1675,15 @@ var result: Control
 var coin_lbl: Label
 var info_lbl: Label
 var msg_lbl: Label
+var msg_zoom := 1.0      # animacao do recado grande (a contagem de cada jogo)
+var msg_dy := 0.0
 var bank_lbl: Label
 var res_title: Label
 var res_coins: Label
 var res_stars: Stars
 var next_btn: Button
+var again_btn: Button
+var res_need_t := 0.0      # placar: aviso "insira a ficha" piscando
 var bar: ProgressBar
 var msg_tw: SceneTreeTween
 var theme_btns := []
@@ -1649,6 +1702,9 @@ var theme_box: Control
 var hint_box: Control
 var nav_t := 0.0
 var nav_dir := 0
+var nav_arm := true      # volante voltou para o meio: a proxima virada anda uma opcao
+var nav_hold := 0.0      # ha quanto tempo esta segurando virado
+var back_lbl: Label      # placar final: "volta ao inicio em N"
 var hud_p2: HudCard
 var hud_p3: HudCard
 var bar_deco: BarDeco
@@ -2594,6 +2650,7 @@ func _make_sounds() -> void:
 		"splash": [[300.0, 520.0], 0.18, 0.3, "respingo"],
 		# batidas: cada obstaculo com o seu som
 		"cone": [[430.0, 260.0], 0.2, 0.5, "cone"], "poca": [[600.0, 1200.0, 800.0], 0.3, 0.3, "poca"],
+		"oleo": [[980.0, 1100.0, 860.0], 0.6, 0.3, "oleo"],
 		"lataria": [[523.0, 1187.0, 110.0], 0.35, 0.5, "lataria"], "buraco": [[90.0, 50.0], 0.3, 0.6, "buraco"],
 		"trovao": [[70.0, 55.0, 45.0], 0.9, 0.55, "trovao"], "tronco": [[330.0, 150.0], 0.2, 0.5, "tronco"],
 		"pedra": [[120.0, 70.0], 0.3, 0.55, "pedra"], "flechada": [[210.0, 190.0], 0.3, 0.45, "flechada"],
@@ -2956,7 +3013,7 @@ void fragment() {
 	_fauna_mat_make(gs.code)
 	var sprite_flags := Texture.FLAG_MIPMAPS | Texture.FLAG_FILTER
 	glow_mat = _sprite_mat(_make_tex(32, "glow", sprite_flags))
-	star_mat = _sprite_mat(_make_tex(64, "star", sprite_flags))
+	star_mat = _sprite_mat(_make_tex(128, "star", sprite_flags))
 	blob_mat = SpatialMaterial.new()
 	blob_mat.flags_unshaded = true
 	blob_mat.flags_transparent = true
@@ -3086,6 +3143,12 @@ func _make_tex(size: int, kind: String, flags: int) -> ImageTexture:
 				elif kind == "ring":  # anel de energia
 					var a1: float = exp(-pow((d - 0.78) / 0.07, 2)) + 0.35 * exp(-pow((d - 0.75) / 0.2, 2))
 					c = Color(1, 1, 1, clamp(a1, 0.0, 1.0))
+				elif kind == "glint": # brilhinho de 4 pontas: raios bem finos, raiozinhos na diagonal e miolo quente
+					var rx: float = exp(-abs(dx) * 46.0) * exp(-abs(dy) * 2.6)
+					var ry3: float = exp(-abs(dy) * 46.0) * exp(-abs(dx) * 2.6)
+					var rd: float = max(exp(-abs(dx - dy) * 34.0), exp(-abs(dx + dy) * 34.0)) * exp(-d * 5.5) * 0.55
+					var core2: float = exp(-d * d * 70.0)
+					c = Color(1, 1, 1, clamp(max(max(rx, ry3), rd) * 1.25 + core2 + exp(-d * d * 9.0) * 0.18, 0.0, 1.0))
 				elif kind == "spark": # faisca eletrica (cruz fininha com miolo brilhante)
 					var a2: float = max(exp(-abs(dx) * 14.0) * exp(-abs(dy) * 2.4), exp(-abs(dy) * 14.0) * exp(-abs(dx) * 2.4))
 					a2 = max(a2, exp(-d * d * 18.0))
@@ -3162,68 +3225,65 @@ func _file_tex(path: String, flags: int, kind: String, size: int) -> Texture:
 func _fx_style() -> void:
 	var fl := Texture.FLAG_MIPMAPS | Texture.FLAG_FILTER
 	burst2 = null
+	# coleta: brilhinhos pequenos e nitidos que piscam em volta do veiculo (nao tapam a pista)
+	glint_mat = _sprite_mat(_make_tex(128, "glint", fl))
+	glint_mat.params_billboard_mode = SpatialMaterial.BILLBOARD_PARTICLES
+	glint_mat.params_blend_mode = SpatialMaterial.BLEND_MODE_ADD
+	_fx_set(sparkle, glint_mat, 24, 0.55, 0.4, Color.white, 5.5, Vector3(0, -4, 0))
+	sparkle.damping = 5.0
+	sparkle.initial_velocity_random = 0.6
+	sparkle.scale_amount_random = 0.65
+	sparkle.angle_random = 1.0
+	sparkle.angular_velocity = 140.0
+	sparkle.angular_velocity_random = 1.0
+	sparkle.emission_shape = CPUParticles.EMISSION_SHAPE_SPHERE
+	sparkle.emission_sphere_radius = 0.5
+	sparkle.scale_amount_curve = _fx_twinkle()
+	sparkle.color_ramp = _fx_ramp([Color(1.0, 1.0, 0.85, 1.0), Color(0.75, 1.0, 1.0, 1.0), Color(1.0, 1.0, 0.8, 1.0), Color(1.0, 1.0, 0.9, 1.0)][COIN_KIND],
+			[Color(1.0, 0.7, 0.1, 0.0), Color(1.0, 0.2, 0.9, 0.0), Color(1.0, 0.55, 0.1, 0.0), Color(0.2, 0.85, 1.0, 0.0)][COIN_KIND])
+	# saltos, piruetas e flips: estrelinhas coloridas (menores e mais nitidas que as de antes)
+	var bs := _sprite_mat((star_mat as SpatialMaterial).albedo_texture)
+	bs.params_billboard_mode = SpatialMaterial.BILLBOARD_PARTICLES
+	_fx_set(burst, bs, 30, 0.9, 0.62, Color.white, 11.0, Vector3(0, -9, 0))
+	burst.hue_variation = 0.0
+	burst.color_initial_ramp = _fx_rainbow()
+	burst.damping = 3.0
+	burst.initial_velocity_random = 0.45
+	burst.scale_amount_random = 0.55
+	burst.angle_random = 1.0
+	burst.angular_velocity = 260.0
+	burst.angular_velocity_random = 1.0
 	match COIN_KIND:
-		0:
-			var cm := _sprite_mat(_make_tex(64, "coin", fl))
-			cm.params_billboard_mode = SpatialMaterial.BILLBOARD_PARTICLES
-			_fx_set(sparkle, cm, 12, 0.6, 0.62, Color.white, 7.5, Vector3(0, -18, 0))
-			_fx_set(burst, cm, 24, 1.0, 0.95, Color.white, 12.0, Vector3(0, -20, 0))
-			burst.hue_variation = 0.0
-			for q in [sparkle, burst]:
-				q.angle_random = 1.0
-				q.angular_velocity = 520.0
-				q.angular_velocity_random = 0.7
-			burst2 = _particles(16, 0.55, 1.7, Color(1.0, 0.6, 0.15))
-			burst2.color_ramp = _fx_ramp(Color(1.0, 0.9, 0.35, 1.0), Color(1.0, 0.25, 0.05, 0.0))
-			burst2.scale_amount_curve = _fx_curve(0.35, 1.0)
-			_fx_shot(burst2, 6.0, Vector3(0, 4.0, 0))
-			burst2.damping = 5.0
+		0:      # corrida: chuva de brilhinhos dourados junto com as estrelas
+			burst2 = _particles(18, 0.7, 0.4, Color(1.0, 0.85, 0.35), glint_mat)
+			burst2.color_ramp = _fx_ramp(Color(1.0, 1.0, 0.85, 1.0), Color(1.0, 0.6, 0.1, 0.0))
+			burst2.scale_amount_curve = _fx_twinkle()
+			burst2.scale_amount_random = 0.6
+			burst2.angle_random = 1.0
+			_fx_shot(burst2, 8.0, Vector3(0, -10, 0))
+			burst2.initial_velocity_random = 0.5
+			burst2.damping = 3.0
 		1:
-			var gm := _sprite_mat(_make_tex(64, "gem", fl))
-			gm.params_billboard_mode = SpatialMaterial.BILLBOARD_PARTICLES
-			_fx_set(sparkle, gm, 12, 0.6, 0.7, Color(0.3, 1.0, 1.0), 8.0, Vector3(0, -10, 0))
-			sparkle.hue_variation = 0.35
+			sparkle.hue_variation = 0.25      # neon: ciano puxando para o rosa
 			sparkle.hue_variation_random = 1.0
-			sparkle.angle_random = 1.0
-			sparkle.angular_velocity = 300.0
-			sparkle.angular_velocity_random = 1.0
-			_fx_set(burst, _sprite_mat(_make_tex(64, "spark", fl)), 30, 0.6, 1.2, Color(0.35, 1.0, 1.0), 17.0, Vector3())
-			burst.damping = 14.0
-			burst.hue_variation = 0.3
-			burst.hue_variation_random = 1.0
-			burst2 = _particles(3, 0.55, 1.0, Color(1.0, 0.3, 0.95), _sprite_mat(_make_tex(64, "ring", fl)))
+			burst2 = _particles(3, 0.55, 1.0, Color(1.0, 0.3, 0.95), _sprite_mat(_make_tex(128, "ring", fl)))
 			burst2.color_ramp = _fx_ramp(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
 			burst2.scale_amount = 7.0
 			burst2.scale_amount_curve = _fx_curve(0.12, 1.0)
 			_fx_shot(burst2, 0.0, Vector3())
 			burst2.explosiveness = 0.55
-		2:      # estrelas douradas girando que se abrem em volta do aviao
-			var sm2 := _sprite_mat(_make_tex(64, "star", fl))
+		2:      # aviao: estrelinhas douradas nitidas girando (a estrela e o simbolo do Sky Kids)
+			var sm2 := _sprite_mat((star_mat as SpatialMaterial).albedo_texture)
 			sm2.params_billboard_mode = SpatialMaterial.BILLBOARD_PARTICLES
 			sm2.params_blend_mode = SpatialMaterial.BLEND_MODE_ADD
-			_fx_set(sparkle, sm2, 16, 0.75, 0.9, Color(1.0, 0.85, 0.3), 9.0, Vector3(0, -3, 0))
-			sparkle.damping = 6.0
+			_fx_set(sparkle, sm2, 20, 0.65, 0.42, Color(1.0, 0.85, 0.3), 7.0, Vector3(0, -3, 0))
 			sparkle.hue_variation = 0.08
 			sparkle.hue_variation_random = 1.0
-			sparkle.scale_amount_random = 0.6
-			sparkle.angle_random = 1.0
-			sparkle.angular_velocity = 360.0
+			sparkle.angular_velocity = 300.0
 			sparkle.angular_velocity_random = 0.6
-			sparkle.color_ramp = _fx_ramp(Color(1.0, 1.0, 0.8, 1.0), Color(1.0, 0.55, 0.1, 0.0))
 		3:
 			var bb := _sprite_mat(_make_tex(64, "bubble", fl))
-			var cm3 := _sprite_mat(_make_tex(64, "coin", fl))
-			cm3.params_billboard_mode = SpatialMaterial.BILLBOARD_PARTICLES
-			_fx_set(sparkle, cm3, 10, 0.7, 0.6, Color(1.0, 0.85, 0.5), 7.0, Vector3(0, -16, 0))
-			sparkle.angle_random = 1.0
-			sparkle.angular_velocity = 480.0
-			sparkle.angular_velocity_random = 0.7
-			_fx_set(burst, _sprite_mat(_make_tex(64, "drop", fl)), 30, 0.85, 0.75, Color(0.78, 0.94, 1.0), 11.0, Vector3(0, -22, 0))
-			burst.direction = Vector3.UP
-			burst.spread = 55.0
-			burst.hue_variation = 0.0
-			burst.scale_amount_random = 0.5
-			burst2 = _particles(22, 1.4, 0.9, Color(0.85, 0.97, 1.0), bb)
+			burst2 = _particles(16, 1.2, 0.5, Color(0.85, 0.97, 1.0), bb)
 			burst2.scale_amount_random = 0.6
 			burst2.scale_amount_curve = _fx_curve(0.5, 1.0)
 			burst2.color_ramp = _fx_ramp(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
@@ -3245,27 +3305,28 @@ func _fx_color_make() -> void:
 	# os efeitos da coleta ficam num no que segue o veiculo: nao ficam para tras na velocidade
 	fx_follow = Spatial.new()
 	add_child(fx_follow)
-	var gm := _sprite_mat(htex)
-	gm.params_blend_mode = SpatialMaterial.BLEND_MODE_ADD
-	gm.params_billboard_mode = SpatialMaterial.BILLBOARD_PARTICLES
-	gm.flags_no_depth_test = true      # o clarao aparece por cima do veiculo
-	gm.render_priority = 2
-	coin_glint = _particles(2, 0.36, 1.0, [Color(1.0, 0.9, 0.5), Color(0.5, 1.0, 1.0), Color(1.0, 0.95, 0.6), Color(1.0, 0.9, 0.55)][COIN_KIND], gm)
+	var gm2 := _sprite_mat(glint_mat.albedo_texture)
+	gm2.params_blend_mode = SpatialMaterial.BLEND_MODE_ADD
+	gm2.params_billboard_mode = SpatialMaterial.BILLBOARD_PARTICLES
+	coin_glint = _particles(1, 0.3, 1.0, [Color(1.0, 0.95, 0.7), Color(0.6, 1.0, 1.0), Color(1.0, 0.97, 0.75), Color(1.0, 0.95, 0.75)][COIN_KIND], gm2)
 	_fx_shot(coin_glint, 0.0, Vector3())
-	coin_glint.scale_amount = [3.4, 3.4, 5.2, 3.4][COIN_KIND]
+	coin_glint.scale_amount = [1.5, 1.5, 1.8, 1.5][COIN_KIND]      # um brilho rapido no lugar da moeda
 	coin_glint.scale_amount_curve = _fx_curve(0.3, 1.0)
 	coin_glint.color_ramp = _fx_ramp(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
 	coin_glint.angle = 15.0
 	coin_glint.angle_random = 1.0
 	coin_glint.angular_velocity = 200.0
 	fx_follow.add_child(coin_glint)
-	glitter = _particles(14, 0.7, 0.42, Color(1, 1, 1), star_mat)
-	_fx_shot(glitter, 6.5, Vector3(0, -7, 0))
-	glitter.hue_variation = 1.0
-	glitter.hue_variation_random = 1.0
-	glitter.initial_velocity_random = 0.5
+	glitter = _particles(16, 0.6, 0.26, Color.white, glint_mat)      # pontinhos coloridos miudos
+	_fx_shot(glitter, 4.5, Vector3(0, -5, 0))
+	glitter.color_initial_ramp = _fx_rainbow()
+	glitter.initial_velocity_random = 0.6
 	glitter.scale_amount_random = 0.5
-	glitter.damping = 2.0
+	glitter.damping = 3.0
+	glitter.angle_random = 1.0
+	glitter.scale_amount_curve = _fx_twinkle()
+	glitter.emission_shape = CPUParticles.EMISSION_SHAPE_SPHERE
+	glitter.emission_sphere_radius = 0.6
 	fx_follow.add_child(glitter)
 	var rm := _sprite_mat(_make_tex(64, "ring", fl))
 	coin_ring = _particles(1, 0.4, 1.0, Color(1, 1, 1), rm)
@@ -3295,6 +3356,16 @@ func _fx_color_make() -> void:
 	portal_rings.hue_variation_random = 1.0
 	portal_rings.color_ramp = _fx_ramp(Color(1, 1, 1, 1), Color(1, 1, 1, 0))
 	add_child(portal_rings)
+	var bm := _sprite_mat(_make_tex(64, "spark", fl))
+	bm.params_billboard_mode = SpatialMaterial.BILLBOARD_PARTICLES
+	bm.params_blend_mode = SpatialMaterial.BLEND_MODE_ADD
+	bump_fx = _particles(26, 0.45, 0.34, Color(1.0, 0.82, 0.4), bm)
+	_fx_shot(bump_fx, 9.0, Vector3(0, -16, 0))
+	bump_fx.initial_velocity_random = 0.6
+	bump_fx.scale_amount_random = 0.6
+	bump_fx.angle_random = 1.0
+	bump_fx.color_ramp = _fx_ramp(Color(1.0, 0.95, 0.75, 1.0), Color(1.0, 0.35, 0.05, 0.0))
+	add_child(bump_fx)
 
 
 # moeda pega: clarao girando, estrelinhas arco-iris e um anel que muda de cor a cada moeda.
@@ -3308,9 +3379,6 @@ func _coin_fx(p: Vector3) -> void:
 	coin_glint.restart()
 	glitter.translation = lp
 	glitter.restart()
-	coin_ring.translation = lp
-	coin_ring.color = Color.from_hsv(fmod(run_coins * 0.13, 1.0), 0.75, 1.0)
-	coin_ring.restart()
 	_coin_fly(p)
 
 
@@ -3341,7 +3409,7 @@ func _coin_fly(p: Vector3) -> void:
 	var b: Vector2 = hud_ci.rect_position
 	var mid: Vector2 = a.linear_interpolate(b, 0.3) + Vector2(0, -90)
 	c.rect_position = a
-	c.rect_scale = Vector2.ONE * 1.9
+	c.rect_scale = Vector2.ONE * 0.85
 	c.rect_rotation = 0.0
 	c.modulate = Color(1.6, 1.6, 1.6, 1.0)
 	c.visible = true
@@ -3349,9 +3417,9 @@ func _coin_fly(p: Vector3) -> void:
 	var tw := c.create_tween()
 	c.set_meta("tw", tw)
 	tw.tween_property(c, "rect_position", mid, 0.16).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
-	tw.parallel().tween_property(c, "rect_scale", Vector2.ONE * 1.5, 0.16)
+	tw.parallel().tween_property(c, "rect_scale", Vector2.ONE * 0.8, 0.16)
 	tw.tween_property(c, "rect_position", b, 0.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
-	tw.parallel().tween_property(c, "rect_scale", Vector2.ONE * 0.9, 0.34)
+	tw.parallel().tween_property(c, "rect_scale", Vector2.ONE * 0.62, 0.34)
 	tw.parallel().tween_property(c, "rect_rotation", 360.0, 0.5)
 	tw.parallel().tween_property(c, "modulate", Color(1, 1, 1, 1), 0.34)
 	tw.tween_callback(self, "_coin_land", [c])
@@ -3448,6 +3516,27 @@ func _fx_ramp(a: Color, b: Color) -> Gradient:
 	g.set_color(0, a)
 	g.set_color(1, b)
 	return g
+
+
+# cores de nascimento das particulas: arco-iris de verdade (vermelho, laranja, amarelo, verde, azul, rosa)
+func _fx_rainbow() -> Gradient:
+	var g := Gradient.new()
+	var cs := [Color(1.0, 0.3, 0.35), Color(1.0, 0.62, 0.15), Color(1.0, 0.92, 0.2), Color(0.35, 1.0, 0.4), Color(0.3, 0.75, 1.0), Color(1.0, 0.4, 0.9)]
+	g.set_color(0, cs[0])
+	g.set_offset(1, 1.0)
+	g.set_color(1, cs[5])
+	for k in range(1, 5):
+		g.add_point(k / 5.0, cs[k])
+	return g
+
+
+# pisca: nasce pequeno, abre rapido e vai sumindo
+func _fx_twinkle() -> Curve:
+	var cv := Curve.new()
+	cv.add_point(Vector2(0, 0.25))
+	cv.add_point(Vector2(0.18, 1.0))
+	cv.add_point(Vector2(1, 0))
+	return cv
 
 
 func _fx_curve(a: float, b: float) -> Curve:
@@ -6846,12 +6935,11 @@ func _make_ui() -> void:
 	var rb := _row(rv)
 	menu_btn = _button(rb, "Continuar" if modo_ficha else "Menu", 36, Color(0.35, 0.55, 0.95), "_go_menu")
 	menu_btn.rect_min_size = Vector2(260, 96)
-	var again_btn := _button(rb, "De novo", 36, Color(1.0, 0.6, 0.15), "_again")
+	again_btn = _button(rb, "De novo", 36, Color(1.0, 0.6, 0.15), "_again")
 	again_btn.rect_min_size = Vector2(220, 96)
 	next_btn = _button(rb, "Próxima", 36, Color(0.3, 0.8, 0.35), "_next")
 	next_btn.rect_min_size = Vector2(220, 96)
-	again_btn.visible = not modo_ficha
-	next_btn.visible = not modo_ficha
+	back_lbl = _label(rv, "", 26, Color(1, 1, 1, 0.8))      # contagem para voltar ao inicio
 
 	step_bar = StepBar.new()
 	step_bar.acc = UI_ACCENT
@@ -7066,21 +7154,11 @@ func _veh_thumbs() -> void:
 
 # escolhe no menu virando o volante (ou setas / D-pad): vale para fila, lista e arco
 func _menu_nav(dt: float) -> void:
-	nav_t -= dt
 	var k := _read_steer() if not touching else 0.0
 	k += Input.get_action_strength("ui_down") - Input.get_action_strength("ui_up")
-	var dir := 0
-	if abs(k) > 0.3:
-		dir = 1 if k > 0.0 else -1
-	elif abs(k) > 0.14 and nav_dir != 0 and sign(k) == nav_dir:
-		dir = nav_dir      # ainda segurando para o mesmo lado
+	var dir := _nav_step(dt, k)
 	if dir == 0:
-		nav_dir = 0
 		return
-	if dir == nav_dir and nav_t > 0.0:
-		return
-	nav_t = 0.5 if dir != nav_dir else 0.28
-	nav_dir = dir
 	if sel_step == 0:
 		return
 	var list: Array = kid_btns if sel_step == 3 else (pick_btns if sel_step == 1 else theme_btns)
@@ -7092,7 +7170,12 @@ func _menu_nav(dt: float) -> void:
 func _show_splash() -> void:
 	state = SPLASH
 	menu.visible = false
+	hud.visible = false      # nada de placar/resultado por baixo da abertura
+	result.visible = false
+	att.visible = false
+	load_box.visible = false
 	splash.visible = true
+	splash.raise()      # a abertura fica por cima de todas as telas
 	splash.modulate.a = 1.0
 	splash_tw = create_tween()
 	splash_tw.tween_interval(2.6)
@@ -7102,15 +7185,17 @@ func _show_splash() -> void:
 # a abertura so some quando tudo estiver pronto (enquanto isso mostra a barra)
 func _splash_out() -> void:
 	if state != SPLASH:
+		splash.visible = false
 		return
 	if building or booting or player == null:
 		splash_wait = true
 		return
 	if splash_tw and splash_tw.is_valid():
 		splash_tw.kill()
+	_after_splash()      # a vitrine (ou o menu) ja comeca por baixo: a abertura some revelando ela
 	splash_tw = create_tween()
 	splash_tw.tween_property(splash, "modulate:a", 0.0, 0.5)
-	splash_tw.tween_callback(self, "_end_splash")
+	splash_tw.tween_callback(splash, "hide")
 
 
 # Monta tudo uma vez so, na abertura: os cenarios (cada um fica guardado), todos os veiculos com
@@ -7279,7 +7364,12 @@ func _end_splash() -> void:
 		return
 	if splash_tw and splash_tw.is_valid():
 		splash_tw.kill()
+	_after_splash()
 	splash.visible = false
+
+
+# a tela que vem depois da abertura (vitrine ou escolha), montada enquanto a abertura ainda cobre tudo
+func _after_splash() -> void:
 	if vitrine_on:
 		_demo_start()
 		return
@@ -7336,7 +7426,7 @@ func _layout() -> void:
 		3:      # rio: plaquinhas empilhadas na esquerda e o percurso em pe na direita
 			p1 = Vector2(16, 14)
 			p2 = Vector2(16, 90)
-			p3 = Vector2(16, 166)
+			p3 = Vector2(16, 166 if info_lbl.text != "" else 90)
 			msg_y = max(msg_y, 250.0)      # recado abaixo das plaquinhas (nao cobre o placar)
 			bar.rect_rotation = -90.0
 			bar.rect_position = Vector2(vs.x - 44.0, vs.y * 0.76)
@@ -7366,15 +7456,17 @@ func _layout() -> void:
 	hud_p3.rect_size = Vector2(tw, 68)
 	hud_clk.rect_position = p3 + Vector2(pl, 10)
 	time_lbl.rect_position = p3 + Vector2(pl + 58.0, 34.0 - time_lbl.rect_size.y * 0.5)
+	hud_p2.visible = info_lbl.text != ""      # card de informacao so quando o jogo tem o que dizer
+	info_lbl.visible = hud_p2.visible
 	hud_p2.rect_position = p2
 	hud_p2.rect_size = Vector2(iw, 68)
 	info_lbl.rect_position = p2 + Vector2(pl, 34.0 - info_lbl.rect_size.y * 0.5)
 	if exit_btn.visible and L != 0:
-		exit_btn.rect_position = Vector2(vs.x - 80.0, vs.y * 0.5 - 32.0) if L != 3 else Vector2(16, 242)
+		exit_btn.rect_position = Vector2(vs.x - 80.0, vs.y * 0.5 - 32.0) if L != 3 else Vector2(16, 242 if hud_p2.visible else 166)
 	hint2_lbl.rect_position = Vector2((vs.x - hint2_lbl.rect_size.x) * 0.5, hint_y)
-	msg_lbl.rect_position = Vector2((vs.x - msg_lbl.rect_size.x) * 0.5, msg_y)
+	msg_lbl.rect_position = Vector2((vs.x - msg_lbl.rect_size.x) * 0.5, msg_y + msg_dy)
 	msg_lbl.rect_pivot_offset = msg_lbl.rect_size * 0.5      # recado comprido encolhe para caber na tela
-	msg_lbl.rect_scale = Vector2.ONE * min(1.0, (vs.x - 64.0) / max(1.0, msg_lbl.rect_size.x))
+	msg_lbl.rect_scale = Vector2.ONE * min(1.0, (vs.x - 64.0) / max(1.0, msg_lbl.rect_size.x)) * msg_zoom
 	if not menu.visible:
 		return
 	# menu
@@ -7420,14 +7512,80 @@ func _layout() -> void:
 			veh_imgs[i].rect_position = veh_base[i] + Vector2(0, (abs(sin(t_all * 4.0)) * -5.0) if foc else 0.0)
 
 
-func _say(txt: String) -> void:
-	msg_lbl.text = txt
-	msg_lbl.modulate.a = 1.0
+# recado grande no meio da tela: so os importantes aparecem (big = true). Os outros lances ficam so
+# no som, no efeito e no "+pontos" pequeno em cima do veiculo, para a tela nao virar um letreiro so.
+func _say(txt: String, big := false) -> void:
+	if not big:
+		return
 	if msg_tw and msg_tw.is_valid():
 		msg_tw.kill()
+	msg_lbl.text = txt
+	msg_lbl.add_color_override("font_color", Color(1.0, 0.95, 0.3))
+	msg_lbl.modulate = Color(1, 1, 1, 1)
+	msg_lbl.rect_rotation = 0.0
+	msg_zoom = 1.0
+	msg_dy = 0.0
 	msg_tw = create_tween()
 	msg_tw.tween_interval(0.8)
 	msg_tw.tween_property(msg_lbl, "modulate:a", 0.0, 0.4)
+
+
+# contagem de largada com a cara de cada jogo:
+#  corrida = semaforo (vermelho, amarelo, amarelo, LARGADA! verde) batendo na tela;
+#  moto neon = numeros piscando em ciano e rosa, ACELERA!;  aviao = numeros subindo como balao, DECOLAR!;
+#  barco = numeros dourados balancando como onda, ZARPAR!
+func _count_say(n: int) -> void:
+	if msg_tw and msg_tw.is_valid():
+		msg_tw.kill()
+	var L: int = UI_LAYOUT
+	msg_lbl.text = str(n) if n > 0 else ["LARGADA!", "ACELERA!", "DECOLAR!", "ZARPAR!"][L]
+	var cols := [[Color(0.3, 1.0, 0.35), Color(1.0, 0.82, 0.1), Color(1.0, 0.82, 0.1), Color(1.0, 0.25, 0.2)],
+			[Color(1.0, 0.45, 0.95), Color(0.3, 1.0, 1.0), Color(1.0, 0.35, 0.9), Color(0.3, 1.0, 1.0)],
+			[Color(1.0, 0.85, 0.25), Color(0.85, 0.95, 1.0), Color(0.85, 0.95, 1.0), Color(0.85, 0.95, 1.0)],
+			[Color(0.35, 1.0, 0.95), Color(1.0, 0.85, 0.35), Color(1.0, 0.85, 0.35), Color(1.0, 0.85, 0.35)]]
+	msg_lbl.add_color_override("font_color", cols[L][clamp(n, 0, 3)])
+	msg_lbl.modulate = Color(1, 1, 1, 1)
+	msg_lbl.rect_rotation = 0.0
+	msg_zoom = 1.0
+	msg_dy = 0.0
+	var go: bool = n <= 0
+	var tw := create_tween()
+	msg_tw = tw
+	match L:
+		0:      # bate na tela e treme de leve
+			msg_zoom = 2.2
+			tw.tween_property(self, "msg_zoom", 1.0, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_property(self, "msg_zoom", 1.08 if go else 1.0, 0.5 if go else 0.45)
+			tw.tween_property(msg_lbl, "modulate:a", 0.0, 0.25)
+			_play_snd("turbo" if go else "click", 1.0 if go else 0.8)
+		1:      # acende piscando como neon e cresce
+			msg_zoom = 0.5
+			msg_lbl.modulate.a = 0.2
+			tw.tween_property(self, "msg_zoom", 1.15, 0.12)
+			tw.parallel().tween_property(msg_lbl, "modulate:a", 1.0, 0.04)
+			tw.tween_property(msg_lbl, "modulate:a", 0.35, 0.05)
+			tw.tween_property(msg_lbl, "modulate:a", 1.0, 0.05)
+			tw.tween_property(self, "msg_zoom", 1.0, 0.12)
+			tw.tween_property(msg_lbl, "modulate:a", 0.0, 0.35).set_delay(0.3 if go else 0.18)
+			_play_snd("turbo" if go else "pass", 1.3 if go else 1.45)
+		2:      # sobe flutuando
+			msg_dy = 70.0
+			msg_zoom = 0.6
+			tw.tween_property(self, "msg_dy", 0.0, 0.3).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(self, "msg_zoom", 1.0, 0.3).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.tween_interval(0.3 if go else 0.25)
+			tw.tween_property(self, "msg_dy", -60.0, 0.4)
+			tw.parallel().tween_property(msg_lbl, "modulate:a", 0.0, 0.4)
+			_play_snd("whoosh" if go else "click", 0.85 if go else 1.2)
+		3:      # balanca como onda
+			msg_zoom = 0.4
+			msg_lbl.rect_rotation = -12.0
+			tw.tween_property(self, "msg_zoom", 1.0, 0.22).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+			tw.parallel().tween_property(msg_lbl, "rect_rotation", 7.0, 0.22)
+			tw.tween_property(msg_lbl, "rect_rotation", -4.0, 0.2).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(msg_lbl, "rect_rotation", 0.0, 0.18).set_trans(Tween.TRANS_SINE)
+			tw.tween_property(msg_lbl, "modulate:a", 0.0, 0.3).set_delay(0.15 if go else 0.0)
+			_play_snd("splash" if go else "click", 1.0 if go else 0.7)
 
 
 func _refresh_menu() -> void:
@@ -7608,6 +7766,9 @@ func _add_credit() -> void:
 		return
 	if state == MENU and sel_step == 0 and credits >= fichas_partida:
 		_goto_step(3)
+	if state == WIN and result.visible and credits >= fichas_partida:      # ficha no placar: ja pode jogar
+		res_need_t = 0.0
+		next_btn.grab_focus()
 	_refresh_menu()
 
 
@@ -8409,12 +8570,20 @@ func _rider_anim(dt: float) -> void:
 	var driving: bool = state == PLAY or state == WIN
 	var sv: float = steer if state == PLAY else 0.0
 	var ar: float = st[2] if st.size() > 2 else ARM_REST
+	var grip: Vector3 = call("_grips") if has_method("_grips") else Vector3()
 	for i in arms.size():
 		var sx := -1.0 if i == 0 else 1.0
 		var an: MeshInstance = arms[i]
 		# maos no comando: no volante uma sobe e a outra desce; no guidao/manche as duas viram juntas
 		var hold := Vector3(ar, 0.0, 0.0)
-		if UI_LAYOUT == 0 or UI_LAYOUT == 3:
+		var reach := 1.0
+		if grip != Vector3():      # guidao de moto: o braco aponta para a manopla e estica o necessario
+			var lp: Vector3 = rider.transform.xform_inv(Vector3(sx * grip.x, grip.y, grip.z)) - an.translation
+			var ln: float = max(0.01, lp.length())
+			var dn: Vector3 = lp / ln
+			hold = Vector3(asin(clamp(dn.y, -1.0, 1.0)) + sx * sv * 0.04, atan2(-dn.x, -dn.z), 0.0)
+			reach = clamp(ln / (ARM_LEN + 0.07), 0.8, 1.3)
+		elif UI_LAYOUT == 0 or UI_LAYOUT == 3:
 			hold = Vector3(ar - sx * sv * 0.32, -sv * 0.12, 0.0)
 		else:
 			hold = Vector3(ar + sx * sv * 0.1, -sv * 0.3, 0.0)
@@ -8436,6 +8605,7 @@ func _rider_anim(dt: float) -> void:
 				up = cheer_k * 0.6
 				cheer = Vector3(ar + 0.9, 0.0, sx * -0.55)
 		an.rotation = hold.linear_interpolate(cheer, up)
+		an.scale = Vector3(1.0, 1.0, lerp(reach, 1.0, up))
 	# o corpo sente a pista: quica com a suspensao, deita na curva, vai para tras na arrancada
 	var bob: float = clamp(-m_susp_v * 0.02, -0.05, 0.05) if driving else sin(t_all * 2.4) * 0.008
 	var hop: float = abs(sin(t_all * 13.0)) * 0.07 * cheer_k
@@ -8643,7 +8813,6 @@ func _demo_start() -> void:
 	demo_fading = false
 	demo_n += 1
 	idle_t = 0.0
-	splash.visible = false
 	menu.visible = false
 	result.visible = false
 	hud.visible = false
@@ -8863,11 +9032,25 @@ func _kid_fade(on: bool) -> void:
 
 
 func _again() -> void:
-	_start(theme_i)
+	_res_play(theme_i)
 
 
 func _next() -> void:
-	_start((theme_i + 1) % THEMES.size())
+	_res_play((theme_i + 1) % THEMES.size())
+
+
+# jogar de novo / proxima direto do placar: no modo ficha precisa de ficha
+func _res_play(i: int) -> void:
+	if modo_ficha:
+		if credits < fichas_partida:
+			_play_snd("no")
+			res_need_t = 1.8
+			idle_t = 0.0
+			return
+		credits -= fichas_partida
+	op_games += 1
+	_save()
+	_start(i)
 
 
 # relogio da fase. Nao existe vida nem derrota: a fase acaba na chegada ou quando o
@@ -9084,8 +9267,7 @@ func _process(dt: float) -> void:
 				var n := int(ceil(count_t))
 				if n != count_n:
 					count_n = n
-					_say(str(n) if n > 0 else "VAI!")
-					_play_snd("click" if n > 0 else "turbo")
+					_count_say(n)
 				_menu_tick(dt)
 			else:
 				trail.emitting = true
@@ -9111,7 +9293,8 @@ func _process(dt: float) -> void:
 			var lp := int(pd / ring_len)
 			if lp != lap_now and lp < laps:      # cruzou a largada: nova volta
 				lap_now = lp
-				_say("ÚLTIMA VOLTA!" if lp == laps - 1 else "VOLTA %d" % (lp + 1))
+				if lp == laps - 1:
+					_say("ÚLTIMA VOLTA!", true)
 				_play_snd("good", 0.9)
 			if pd >= level_len or (time_left <= 0.0 and (pd < level_len - 30.0 or speed < 4.0)):
 				end_gap = level_len - pd
@@ -9129,10 +9312,22 @@ func _process(dt: float) -> void:
 			if win_t > FIN_RES and not result.visible:      # primeiro a festa, depois o placar
 				result.visible = true
 				hud.visible = false
-				(menu_btn if modo_ficha else next_btn).grab_focus()
-			if result.visible and not modo_ficha:
+				idle_t = 0.0      # a contagem para voltar ao inicio comeca quando o placar aparece
+				res_need_t = 0.0
+				menu_btn.text = "Sair" if modo_ficha else "Menu"
+				(next_btn if (not modo_ficha or credits >= fichas_partida) else menu_btn).grab_focus()
+			if result.visible:
 				_result_nav(dt)
-			if modo_ficha and win_t > FIN_RES + 8.0:      # volta sozinho para o menu
+				# quanto falta para voltar sozinho (vitrine, ou menu da ficha) / aviso de ficha
+				var left: float = (VOLTA_VITRINE - idle_t) if (vitrine_on or modo_ficha) else 99.0
+				res_need_t = max(0.0, res_need_t - dt)
+				if res_need_t > 0.0:
+					back_lbl.text = "Insira a ficha para jogar!"
+					back_lbl.modulate.a = 0.55 + 0.45 * abs(sin(t_all * 8.0))
+				else:
+					back_lbl.text = ("Voltando ao início em %d" % int(ceil(max(0.0, left)))) if left < 11.0 else " "
+					back_lbl.modulate.a = 1.0
+			if modo_ficha and not vitrine_on and result.visible and idle_t > VOLTA_VITRINE:      # volta sozinho para o menu
 				_go_menu()
 
 	_rider_anim(dt)
@@ -9394,22 +9589,33 @@ func _podium_tick(dt: float) -> void:
 	_finale_cam(dt)
 
 
+# o volante como setinhas: devolve -1/+1 uma vez por virada (e devagar se ficar segurando virado)
+func _nav_step(dt: float, k: float) -> int:
+	if abs(k) < 0.25:      # voltou para o meio
+		nav_arm = true
+		nav_hold = 0.0
+		nav_dir = 0
+		return 0
+	if abs(k) < 0.45:
+		return 0
+	var d := 1 if k > 0.0 else -1
+	if nav_arm or d != nav_dir:
+		nav_arm = false
+		nav_dir = d
+		nav_hold = 0.0
+		return d
+	nav_hold += dt
+	if nav_hold > 1.1:      # segurando virado: anda uma por vez, sem pular as do meio
+		nav_hold = 0.45
+		return d
+	return 0
+
+
 # placar no jogo livre: volante escolhe Menu / De novo / Proxima, o botao confirma
 func _result_nav(dt: float) -> void:
-	nav_t -= dt
-	var k := _read_steer() if not touching else 0.0
-	var dir := 0
-	if abs(k) > 0.3:
-		dir = 1 if k > 0.0 else -1
-	elif abs(k) > 0.14 and nav_dir != 0 and sign(k) == nav_dir:
-		dir = nav_dir      # ainda segurando para o mesmo lado
+	var dir := _nav_step(dt, _read_steer() if not touching else 0.0)
 	if dir == 0:
-		nav_dir = 0
 		return
-	if dir == nav_dir and nav_t > 0.0:
-		return
-	nav_t = 0.5 if dir != nav_dir else 0.28
-	nav_dir = dir
 	var list := []
 	for b in next_btn.get_parent().get_children():
 		if b is Button and b.visible:
@@ -9494,6 +9700,44 @@ func _place(dt: float) -> void:
 	cam_roll = lerp(cam_roll, -steer * 0.045 - clamp(lat_a * 0.0008, -0.03, 0.03), min(1.0, dt * 5.0))
 	cam.rotate_object_local(Vector3(0, 0, 1), cam_roll)   # a camera inclina junto na curva
 	cam.fov = lerp(cam.fov, clamp(62.0 + (speed - BASE_SPEED) * 0.9, 55.0, 80.0), min(1.0, dt * 3.0))
+
+
+# esbarrao entre o jogador e um rival (corridas): quem vem mais rapido empurra o outro, os dois saem
+# de lado e se separam (nao ficam grudados). r precisa de d, lat, s (velocidade), off e pv (desvio lateral).
+func _esbarra(r: Dictionary, len_m: float, wid: float, snd: String, pitch: float) -> float:
+	var dd: float = r.d - pd
+	var dl: float = r.lat - lat
+	if abs(dd) >= len_m or abs(dl) >= wid or py > 1.2:
+		return 0.0
+	var side: float = -1.0 if dl > 0.0 else 1.0      # o jogador vai para o lado contrario do rival
+	if abs(dl) < 0.05:
+		side = 1.0 if lat < 0.0 else -1.0
+	var dv: float = speed - r.s      # > 0: o jogador vem mais rapido
+	var hit: float = min(abs(dv), 18.0)
+	if abs(dd) > len_m * 0.4:      # um atras do outro: a velocidade passa para quem esta na frente
+		if dd > 0.0 and dv > 0.0:
+			r.s += dv * 0.7
+			speed = max(BASE_SPEED * 0.35, speed - dv * 0.6)
+		elif dd < 0.0 and dv < 0.0:
+			speed += -dv * 0.6
+			r.s = max(4.0, r.s + dv * 0.5)
+	else:
+		hit = max(hit, 5.0)      # lado a lado: e um esbarrao de lado
+	var over: float = wid - abs(dl)
+	lat += side * over * 0.55
+	r.off -= side * over * 0.45
+	push_v = side * (5.0 + hit * 0.5)
+	r.pv = -side * (4.0 + hit * 0.45)
+	m_roll_v += side * (0.7 + hit * 0.05)
+	squash = max(squash, 0.35 + hit * 0.03)
+	shake = max(shake, 0.18 + hit * 0.02)
+	if bump_t <= 0.0:
+		bump_t = 0.3
+		var n: Spatial = r.n
+		bump_fx.translation = (player.translation + n.translation) * 0.5 + Vector3(0, 0.8, 0)
+		bump_fx.restart()
+		_play_snd(snd, pitch * rand_range(0.92, 1.08))
+	return hit      # quem chama decide o susto da batida forte
 
 
 func _burst_at(p: Vector3) -> void:

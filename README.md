@@ -8,11 +8,13 @@ Corrida pelo mundo contra 7 rivais com 7 carros de corrida maluca. O jogador gir
 - **O botão**: **Turbo** (carrega sozinho, até 3 guardados).
 - **Coleta**: moedas de corrida (com estrela em relevo).
 - **5 mundos**: Praia, Egito, Roma, Castelo, Japão.
-- **Posições na corrida**: ultrapassar sobe de posição ("Subiu para 3º!"); bater faz os rivais passarem ("Caiu para 5º!").
+- **Largada no grid**: os 7 rivais já aparecem alinhados na frente durante a contagem própria do jogo (semáforo **LARGADA!**) e aceleram junto.
+- **Posições na corrida**: ultrapassar sobe de posição; bater faz os rivais passarem.
+- **Batida entre carros com física**: quem vem mais rápido empurra o outro (para a frente e para o lado), com faíscas e som de lataria.
 - **Drift**: volante bem virado em velocidade solta fumaça dos pneus e vale moedas; **rampa de pirueta**: o carro salta e gira no ar.
-- 7 carros, todos com desenho próprio: **Speed** (carro-bala vermelho com barbatana e o dardo colorido da Lazer & Sport), **Motor X** (monoposto verde-limão de rodas expostas com o dardo em preto), Bólido, Foguete, Tubarão, Monstrão e Calhambeque.
-- **Obstáculos**: cone, poça e batida em rival fazem perder velocidade, deixam o carro meio transparente e cada um tem o seu som.
-- **Efeitos próprios**: moedas douradas girando e labaredas ao pegar moedas e nas manobras.
+- 7 carros, todos com desenho próprio: **Speed** (carro-bala branco com detalhes vermelhos, barbatana e o dardo da Lazer & Sport com as listras brancas), **Motor X** (monoposto verde-limão de rodas expostas com o dardo preto e branco), Bólido, Foguete, Tubarão, Monstrão e Calhambeque.
+- **Obstáculos**: cone e batida forte em rival fazem perder velocidade, deixam o carro meio transparente e cada um tem o seu som; a **mancha de óleo** faz o carro derrapar (rabeia, solta fumaça e canta pneu).
+- **Efeitos próprios**: moedas douradas girando, brilhinhos dourados ao pegar e estrelinhas coloridas nas piruetas.
 - **Pódio no final**: os 3 primeiros sobem nos degraus de ouro, prata e bronze, com troféu girando, chafariz de faíscas e fogos.
 - **Coleta caprichada**: a moeda brilha, dá um estouro colorido próprio do jogo e **voa até o placar**; 5 seguidas = **SEQUÊNCIA! +2**.
 - O piloto comemora só as jogadas boas, cada vez de um jeito (soco no ar, braços em V, aceno, dancinha, olhar para trás sorrindo). Quando bate, faz cara de "ai!".
@@ -26,7 +28,7 @@ Corrida pelo mundo contra 7 rivais com 7 carros de corrida maluca. O jogador gir
 4. Escolha do **carro**: as miniaturas de todos ficam lado a lado, o volante passa de uma para outra e o botão confirma (o modelo grande gira na vitrine).
 5. Escolha do **cenário**: a tela mostra a foto grande do cenário, com zoom lento, o nome, uma frase e o som daquele lugar.
 6. Partida de **3 minutos** (muda nas configurações), sem vidas: só pontos e tempo. Bater só deixa o veículo meio transparente por um instante.
-7. **Festa de chegada** própria do jogo e depois o resultado com estrelas. No modo livre o volante escolhe *Menu / De novo / Próxima* e o botão confirma; no modo ficha volta sozinho para o menu. Se ninguém apertar nada, depois de 15 s o jogo volta para a **vitrine**.
+7. **Festa de chegada** própria do jogo e depois o resultado com estrelas. O volante escolhe *Menu / De novo / Próxima* (no modo ficha: *Sair / De novo / Próxima*) e o botão confirma. **No modo ficha, De novo e Próxima pedem uma ficha nova** (aparece "Insira a ficha para jogar!"; colocou a ficha, o botão já fica em Próxima). Se ninguém apertar nada, aparece "Voltando ao início em N" e depois de 15 s o jogo volta para a **vitrine**.
 
 Se a criança não apertar nada, cada escolha confirma sozinha em `TEMPO_ESCOLHA` segundos (10).
 
