@@ -572,22 +572,26 @@ func _start_vars() -> void:
 	roll_p = -1.0
 	win_speed = 0.0
 	rivals.clear()
-	# grade de largada: os rivais em pares na frente do jogador (ele larga em ultimo, no meio);
-	# o jogador vai passando um por um ate perto do fim
-	var vp: float = level_len / tempo_fase
-	var when := [0.07, 0.16, 0.27, 0.4, 0.54, 0.7, 0.9]
+	# grade de largada: os rivais em pares na frente do jogador (ele larga em ultimo, no meio).
+	# Corrida de verdade: cada rival tem o seu ritmo (os da frente sao mais rapidos), desvia ou
+	# bate nos obstaculos, roda no oleo, pula as rampas e se esbarra com os outros.
+	# Para ganhar e preciso usar o turbo, pegar as rampas de turbo e fugir dos cones.
+	var vn: float = BASE_SPEED + theme_i * 1.5
 	for k in 7:
 		var gap: float = 8.0 + int(k / 2) * 8.0 + (4.0 if k % 2 == 1 else 0.0)
-		var v: float = vp - gap / (tempo_fase * when[k])
 		var n := MeshInstance.new()
-		var hi := _vehicle_mesh(RIVAL_COLORS[k], true, (k + 1) % MODELS.size())
-		var lo := _vehicle_mesh(RIVAL_COLORS[k], true, (k + 1) % MODELS.size(), true)
+		var mi: int = (k + 1) % MODELS.size()
+		var hi := _vehicle_mesh(RIVAL_COLORS[k], true, mi)
+		var mid := _vehicle_mesh(RIVAL_COLORS[k], true, mi, false, true)
+		var lo := _vehicle_mesh(RIVAL_COLORS[k], true, mi, true)
 		n.mesh = lo
 		n.material_override = gmat
 		objs_root.add_child(n)
 		var gl: float = -2.7 if k % 2 == 0 else 2.7
-		rivals.append({"n": n, "d": gap, "v": v, "ph": randf() * TAU, "lat": gl, "hi": hi, "lo": lo, "surge": 0.0,
-				"s": 0.0, "gl": gl, "go": 0.0, "off": 0.0, "pv": 0.0})
+		rivals.append({"n": n, "d": gap, "v": vn * RIVAL_RITMO[k], "ph": randf() * TAU, "lat": gl, "hi": hi, "mid": mid, "lo": lo,
+				"surge": 0.0, "s": 0.0, "gl": gl, "go": 0.0, "off": 0.0, "pv": 0.0,
+				"spin": 0.0, "spt": 1.0, "sd": 1.0, "oi": 0, "dg": 0.0, "dgt": 0.0, "dgk": 0.0, "blk": 0.0, "bo": 0.0,
+				"skill": RIVAL_ESPERTO[k], "agr": k % 3 == 1, "jy": 0.0, "jv": 0.0, "roll": -1.0, "bk": 0.0})
 	_bm = model_i      # os rivais usam outras malhas: o piloto volta a sentar no carro escolhido
 	_rivals(0.0)
 
@@ -598,7 +602,13 @@ func _gen_level() -> void:
 		var li := randi() % 3
 		var lane: float = LANES[li]
 		var other: float = LANES[(li + 1 + randi() % 2) % 3]
-		match randi() % 6:
+		match randi() % 7:
+			6:      # zigue-zague de cones: escolher a brecha certa
+				_obj("cone", d + 6.0, LANES[0], 0.0, 0.5)
+				_obj("cone", d + 14.0, LANES[2], 0.0, 0.5)
+				_obj("cone", d + 22.0, LANES[1], 0.0, 0.5)
+				for i in 6:
+					_coin(d + 4.0 + i * 3.4, [2.2, 2.2, -2.2, -2.2, 2.2, 2.2][i])
 			0, 1:
 				for i in 6:
 					_coin(d + i * 3.0, lane)
@@ -725,37 +735,196 @@ func _on_hurt() -> void:
 			n += 1
 
 
+# ritmo de cada rival (o ultimo da lista larga na pole) e a chance de desviar de um obstaculo
+const RIVAL_RITMO := [1.04, 1.07, 1.1, 1.13, 1.16, 1.2, 1.24]
+const RIVAL_ESPERTO := [0.8, 0.85, 0.78, 0.9, 0.82, 0.92, 0.88]
+
+
 func _rivals(dt: float) -> void:
 	rank = 1
 	bump_t = max(0.0, bump_t - dt)
 	var racing: bool = state != PLAY or count_t <= 0.0      # na contagem ficam parados na grade
+	var live: bool = racing and dt > 0.0
+	# so o rival mais perto usa a malha caprichada; os outros a media ou a leve
+	var near_i := -1
+	var near_d := 11.0
+	for i in rivals.size():
+		var a: float = abs(rivals[i].d - pd)
+		if a < near_d:
+			near_d = a
+			near_i = i
+	var ri := 0
 	for r in rivals:
 		r.surge = max(0.0, r.surge - dt)
-		if racing and dt > 0.0:      # arrancam do zero e vao saindo da grade para a sua linha
-			var want: float = r.v + (17.0 if r.surge > 0.0 else 0.0)
+		r.bk = max(0.0, r.bk - dt)
+		if live:      # arrancam do zero e vao saindo da grade para a sua linha
+			var rel: float = r.d - pd
+			# longe na frente alivia um pouco, longe atras aperta: a disputa fica sempre por perto
+			var band: float = clamp(-rel / 2000.0, 0.0, 0.06) - clamp(rel / 2600.0, 0.0, 0.06)
+			var want: float = r.v * (1.0 + band) + (15.0 if r.surge > 0.0 else 0.0)
+			if r.spin > 0.0:
+				want = r.v * 0.5
 			r.s = move_toward(r.s, want, dt * (22.0 if r.surge > 0.0 or r.s > want else 9.0))
 			r.go = min(1.0, r.go + dt * 0.3)
-		r.d += r.s * dt
+			if state == PLAY:
+				_rival_road(r, dt)
+		r.d += r.s * pace * dt      # o mesmo ajuste de ritmo do jogador: quem anda mais rapido chega na frente
 		r.pv = lerp(r.pv, 0.0, min(1.0, dt * 4.0))
 		r.off = (r.off + r.pv * dt) * (1.0 - min(1.0, dt * 0.7))      # depois do empurrao volta devagar
+		r.dgk -= dt
+		if r.dgk <= 0.0:
+			r.dgt = 0.0
+		r.dg = move_toward(r.dg, r.dgt, dt * 5.0)
 		var g: float = r.go * r.go * (3.0 - 2.0 * r.go)
-		r.lat = clamp(lerp(r.gl, sin(t_all * 0.6 + r.ph) * 4.2, g) + r.off, -ROAD_HALF + 1.0, ROAD_HALF - 1.0)
+		r.lat = clamp(lerp(r.gl, sin(t_all * 0.6 + r.ph) * 4.2, g) + r.off + r.dg + r.bo, -ROAD_HALF + 1.0, ROAD_HALF - 1.0)
+		# pulo da rampa (alguns dao pirueta)
+		if r.jy > 0.0 or r.jv > 0.0:
+			r.jv -= GRAVITY * dt
+			r.jy += r.jv * dt
+			if r.jy <= 0.0:
+				r.jy = 0.0
+				r.jv = 0.0
+				r.roll = -1.0
 		var n: MeshInstance = r.n
-		n.translation = _pos(r.d, r.lat, abs(sin(t_all * 15.0 + r.ph)) * 0.03 * min(1.0, r.s * 0.2))
+		n.translation = _pos(r.d, r.lat, r.jy + abs(sin(t_all * 15.0 + r.ph)) * 0.03 * min(1.0, r.s * 0.2))
 		# os rivais tambem viram o carro para onde vao e balancam na curva
 		var dl: float = cos(t_all * 0.6 + r.ph) * 2.5 * g + r.pv
-		n.rotation.y = _yaw(r.d) - atan(dl / max(r.s, 6.0))
-		n.rotation.z = dl * 0.014
+		var sa := 0.0
+		if r.spin > 0.0:      # rodando: um giro inteiro, rapido no comeco e freando no fim
+			r.spin = max(0.0, r.spin - dt)
+			var u: float = 1.0 - r.spin / r.spt
+			sa = r.sd * TAU * (1.0 - (1.0 - u) * (1.0 - u))
+		var rz := 0.0
+		if r.roll >= 0.0 and r.jy > 0.0:
+			var pu: float = clamp((JUMP - r.jv) / (2.0 * JUMP), 0.0, 1.0)
+			rz = TAU * pu * pu * (3.0 - 2.0 * pu)
+		n.rotation = Vector3(clamp(-r.jv * 0.02, -0.2, 0.2) if r.jy > 0.0 else 0.0, _yaw(r.d) - atan(dl / max(r.s, 6.0)) + sa, dl * 0.014 + rz)
 		n.visible = r.d - pd < cam.far and r.d - pd > -CAM_BACK - 6.0
-		var m_want: Mesh = r.hi if abs(r.d - pd) < 22.0 else r.lo     # caprichado so de perto
+		var m_want: Mesh = r.lo
+		if ri == near_i:
+			m_want = r.hi
+		elif abs(r.d - pd) < 30.0:
+			m_want = r.mid
 		if n.mesh != m_want:
 			n.mesh = m_want
+		ri += 1
 		if r.d > pd:
 			rank += 1
 		if state == PLAY and count_t <= 0.0:
-			if _esbarra(r, 4.0, 2.0, "lataria", 1.0) > 9.0 and safe_t <= 0.0:
+			var hit: float = _esbarra(r, 4.0, 2.0, "lataria", 1.0)
+			if hit > 9.0 and safe_t <= 0.0:
 				safe_t = 1.0      # batida forte: o susto (meio transparente) e quem vem atras aproveita
 				_hurt(0.8)
+			if hit > 11.0 and r.spin <= 0.0 and r.d > pd:      # pancada forte por tras: o rival roda
+				_rival_spin(r, 0.9, 1.0 if r.lat > lat else -1.0)
+	if live and state == PLAY:
+		_rivals_bump(dt)
+
+
+# o rival na pista: olha os obstaculos da frente, desvia (se for esperto) ou bate e roda;
+# rampa de turbo da um tiro, rampa de pulo faz voar. Alguns "fecham a porta" para o jogador.
+func _rival_road(r: Dictionary, dt: float) -> void:
+	var n_objs := objs.size()
+	while r.oi < n_objs and objs[r.oi].d < r.d - 2.0:
+		r.oi += 1
+	var i: int = r.oi
+	while i < n_objs:
+		var o: Dictionary = objs[i]
+		i += 1
+		var dd: float = o.d - r.d
+		if dd > 22.0:
+			break
+		if not o.on or o.t == "coin":
+			continue
+		var dl: float = o.lat - r.lat
+		var wid: float = o.r + 1.1
+		var bad: bool = o.t == "cone" or o.t == "puddle"
+		if bad and dd > 5.0 and abs(dl) < wid + 0.6 and r.dgk <= 0.0:
+			r.dgk = 1.5      # decide uma vez: desvia ou nao
+			if randf() < r.skill:
+				var away: float = -sign(dl) if abs(dl) > 0.2 else (1.0 if r.lat < 0.0 else -1.0)
+				r.dgt = clamp(r.dg + away * (wid + 0.9 - abs(dl)), -4.5, 4.5)
+		if abs(dd) > 1.3 or abs(dl) > wid or r.jy > 0.6:
+			continue
+		var near: bool = abs(r.d - pd) < 45.0
+		match o.t:
+			"cone":
+				o.on = false
+				var cn: MeshInstance = o.n
+				var tw := cn.create_tween()
+				tw.tween_property(cn, "translation", cn.translation + Vector3(rand_range(-4, 4), 5.0, -10.0), 0.5)
+				tw.parallel().tween_property(cn, "rotation", Vector3(5, 3, 4), 0.5)
+				tw.tween_callback(self, "_hide_obj", [o])
+				_rival_spin(r, 1.1, 1.0 if dl < 0.0 else -1.0)
+				if near:
+					_play_snd("cone", rand_range(0.85, 0.95))
+			"puddle":      # oleo continua la: o jogador tambem pode escorregar
+				if r.spin <= 0.0:
+					_rival_spin(r, 1.3, 1.0 if randf() < 0.5 else -1.0)
+					if near:
+						_play_snd("oleo", rand_range(0.9, 1.0))
+			"turbo":
+				r.surge = max(r.surge, 1.8)
+			"jump":
+				if r.jy <= 0.0:
+					r.jv = JUMP
+					r.jy = 0.01
+					r.roll = 0.0 if randf() < 0.6 else -1.0
+	# fecha a porta: o jogador vem mais rapido logo atras e o rival entra na frente dele
+	# (no maximo 2 s, depois descansa 3 s: da para passar com jeito)
+	r.blk -= dt
+	var ahead: float = r.d - pd
+	var can: bool = r.agr and r.spin <= 0.0 and r.jy <= 0.0 and ahead > 3.5 and ahead < 16.0 and speed > r.s + 1.0
+	if can and r.blk <= -3.0:
+		r.blk = 2.0
+	var want_bo := 0.0
+	if can and r.blk > 0.0:
+		var g: float = r.go * r.go * (3.0 - 2.0 * r.go)
+		var base_l: float = lerp(r.gl, sin(t_all * 0.6 + r.ph) * 4.2, g) + r.off + r.dg
+		want_bo = clamp(lat - base_l, -2.6, 2.6)
+	r.bo = move_toward(r.bo, want_bo, dt * 2.2)
+	r.blk = max(r.blk, -3.0)
+
+
+func _rival_spin(r: Dictionary, t: float, side: float) -> void:
+	r.spin = t
+	r.spt = t
+	r.sd = side
+	r.s *= 0.65
+	r.pv += side * 3.0
+
+
+# rivais esbarram entre si: empurram para o lado, o de tras perde velocidade e, se vier muito rapido, o da frente roda
+func _rivals_bump(_dt: float) -> void:
+	var nr := rivals.size()
+	for a in nr:
+		var ra: Dictionary = rivals[a]
+		for b in range(a + 1, nr):
+			var rb: Dictionary = rivals[b]
+			var dd: float = rb.d - ra.d
+			var dl: float = rb.lat - ra.lat
+			if abs(dd) >= 3.8 or abs(dl) >= 1.9 or ra.jy > 0.6 or rb.jy > 0.6:
+				continue
+			var side: float = sign(dl) if abs(dl) > 0.05 else (1.0 if a % 2 == 0 else -1.0)
+			var over: float = 1.9 - abs(dl)
+			ra.off -= side * over * 0.5
+			rb.off += side * over * 0.5
+			ra.pv = -side * 3.2
+			rb.pv = side * 3.2
+			var back: Dictionary = ra if dd > 0.0 else rb
+			var front: Dictionary = rb if dd > 0.0 else ra
+			var dv: float = back.s - front.s
+			if abs(dd) > 1.5 and dv > 0.0:
+				front.s += dv * 0.5
+				back.s -= dv * 0.6
+				if dv > 7.0 and front.spin <= 0.0 and randf() < 0.5:
+					_rival_spin(front, 0.9, side)
+			if ra.bk <= 0.0 and abs(ra.d - pd) < 40.0:
+				ra.bk = 0.7
+				rb.bk = 0.7
+				bump_fx.translation = (ra.n.translation + rb.n.translation) * 0.5 + Vector3(0, 0.8, 0)
+				bump_fx.restart()
+				_play_snd("lataria", rand_range(1.0, 1.15))
 
 
 func _menu_tick(_dt: float) -> void:
@@ -916,7 +1085,7 @@ const MARCA := "LAZER & SPORT"   # nome que aparece na abertura e no menu
 const MODO_FICHA := false          # false = jogo livre (padrao); true = so joga com credito (maquina com moedeiro/ficheiro)
 const TEMPO_ESCOLHA := 10.0        # segundos para escolher; depois o jogo confirma sozinho
 const TECLAS_FICHA := [KEY_5, KEY_C, KEY_KP_5, KEY_F1]   # teclas que o moedeiro/noteiro aciona (Pico como teclado)
-const JOY_FICHA := [8, 9, 10, 11]  # botoes do Pico/joystick ligados ao moedeiro: cada pulso = 1 credito
+const JOY_FICHA := [8, 9, 10, 11, 28, 29, 30, 31]  # botoes ligados ao moedeiro: cada pulso = 1 credito (Zero Delay: K9 a K12; no Android a placa conta a partir de 20)
 const FICHAS_POR_PARTIDA := 1      # creditos gastos em cada partida
 const VITRINE := true              # tela parada de fliperama: o jogo joga sozinho ate apertarem o botao (ou porem ficha)
 const PRECARREGAR := true          # true = monta todos os cenarios, veiculos e efeitos na abertura (trocar de cenario fica instantaneo; usa mais memoria). false = monta cada cenario so quando for escolhido
@@ -925,9 +1094,11 @@ const VITRINE_CENA := 32.0         # segundos de cada cena da vitrine (depois tr
 const VOLTA_VITRINE := 15.0        # placar final parado esse tempo (ou menu parado 3x esse tempo): volta para a vitrine
 const CENARIO_CAPRICHADO := true   # true = cenario com formas arredondadas; false = mais leve
 const TECLAS_BOTAO := [KEY_X, KEY_Z, KEY_CONTROL, KEY_SHIFT]   # alem de Enter/Espaco/OK do controle
-const JOY_BOTAO := [0, 1, 2, 3, 4, 5, 6, 7]   # botoes do Pico/joystick/volante que valem como "o botao"
+const JOY_BOTAO := [0, 1, 2, 3, 4, 5, 6, 7, 20, 21, 22, 23, 24, 25, 26, 27]   # botoes que valem como "o botao" (Pico, Zero Delay K1 a K8)
 # ---- volante: Raspberry Pi Pico (joystick USB), volante USB, controle ou teclado (setas / A e D) ----
 const EIXO_VOLANTE := 0            # eixo do joystick que o volante gira (0 = X, 1 = Y, 2 = Z, 3 = Rx...)
+const VOLANTE_DIGITAL := 0         # 0 = descobre sozinho; 1 = sempre digital (placa Zero Delay: volante com 2 microswitches); 2 = sempre analogico (Pico com potenciometro)
+const RAMPA_DIGITAL := 0.42        # volante digital (Zero Delay, setas): segundos segurando para virar tudo (um toque vira so um pouco)
 const INVERTER_VOLANTE := false    # true = troca esquerda e direita
 const CURSO_VOLANTE := 0.85        # parte do curso do eixo que ja vira tudo (menor = volante mais sensivel)
 const ZONA_MORTA := 0.06           # folga no meio do volante (o veiculo nao "puxa" sozinho)
@@ -993,6 +1164,8 @@ const OP_NAMES := ["TEMPO DA PARTIDA", "MODO DE JOGO", "FICHAS POR PARTIDA", "VO
 
 
 # passos da escolha: 1 piloto, 2 veiculo, 3 cenario (a crianca ve onde esta e o que falta)
+# demonstracao animada de como jogar (sem texto): o volante gira para os lados e o veiculo
+# acompanha; depois o botao e apertado e o veiculo responde (turbo, tiro de estrela ou pulo)
 class StepBar extends Control:
 	var step := 0
 	var t := 0.0
@@ -1653,6 +1826,12 @@ var hill_col := Color(0, 0, 0)
 var count_t := 0.0
 var count_n := 0
 var quality := 2      # 2 = longe, 1 = medio, 0 = perto (ajusta sozinho pelo FPS)
+# regulador de quadros: mede o jogo rodando e, se nao alcancar a taxa da tela, alivia um degrau
+# por vez (alcance do PC -> anti-serrilhado -> resolucao do 3D -> distancia). Nunca volta a pesar.
+var gov_lvl := 0
+var gov_t := 0.0
+var gov_n := 0
+var gov_wait := 3.0
 var fps_t := 0.0
 var fps_n := 0
 
@@ -1676,6 +1855,10 @@ var coin_lbl: Label
 var info_lbl: Label
 var msg_lbl: Label
 var msg_zoom := 1.0      # animacao do recado grande (a contagem de cada jogo)
+var say_bg: Panel        # faixa das jogadas especiais (super salto, looping...)
+var say_lbl: Label
+var say_tw: SceneTreeTween
+var say_dx := 0.0
 var msg_dy := 0.0
 var bank_lbl: Label
 var res_title: Label
@@ -1759,6 +1942,9 @@ var step_bar: StepBar
 var nav_arrows: NavArrows
 var kid_fade_on := false
 var obj_lo := 0           # primeiro objeto que ainda interessa (a lista fica em ordem de distancia)
+var obj_mk := 0           # ate onde as moedas ja ganharam o seu no (sao criadas so quando chegam perto)
+var obj_trash := []       # objetos da partida anterior: apagados aos poucos, alguns por quadro
+var shadow_rim := Color(0.5, 0.5, 0.5)      # cor do chao: a borda da sombra some nele (sombra macia)
 var building := false
 var load_k := 0.0
 var splash_wait := false
@@ -2015,9 +2201,25 @@ func _showroom(dt: float) -> bool:
 var joy_span := {}
 
 
+var joy_analog := {}      # joystick que ja mandou um valor do meio do curso = volante analogico (Pico)
+var joy_an_v := 0.0       # ultimo valor dos volantes analogicos
+var joy_dig_v := 0.0      # ultimo valor dos volantes digitais (Zero Delay: -1, 0 ou 1)
+var dig_steer := 0.0      # volante digital depois da rampa
+
+
 func _joy_steer() -> float:
 	var best := 0.0
+	joy_an_v = 0.0
+	joy_dig_v = 0.0
 	for j in Input.get_connected_joypads():
+		# Zero Delay com a chave no modo "hat": esquerda/direita chegam como setas do controle
+		var hat: float = (1.0 if Input.is_joy_button_pressed(j, JOY_DPAD_RIGHT) else 0.0) - (1.0 if Input.is_joy_button_pressed(j, JOY_DPAD_LEFT) else 0.0)
+		if hat != 0.0 and VOLANTE_DIGITAL != 2:
+			if inverter_volante:
+				hat = -hat
+			joy_dig_v = hat
+			if abs(hat) > abs(best):
+				best = hat
 		var raw: float = Input.get_joy_axis(j, EIXO_VOLANTE)
 		if CENTRO_AUTOMATICO:
 			if not joy_seen.has(j):
@@ -2027,6 +2229,19 @@ func _joy_steer() -> float:
 					continue
 				joy_center[j] = raw if abs(raw) < 0.4 else 0.0
 			raw -= joy_center[j]
+		# volante analogico passa pelos valores do meio; a Zero Delay so manda -1, 0 ou 1
+		if abs(raw) > 0.12 and abs(raw) < 0.85:
+			joy_analog[j] = true
+		var digital: bool = VOLANTE_DIGITAL == 1 or (VOLANTE_DIGITAL == 0 and not joy_analog.has(j))
+		if digital:
+			var dv: float = sign(raw) if abs(raw) > 0.5 else 0.0
+			if inverter_volante:
+				dv = -dv
+			if abs(dv) > abs(joy_dig_v):
+				joy_dig_v = dv
+			if abs(dv) > abs(best):
+				best = dv
+			continue
 		var curso: float = CURSO_VOLANTE
 		if CURSO_AUTOMATICO:      # o maior giro ja visto vira o "fim do curso" (nunca menos de 0.22)
 			var span: float = max(float(joy_span.get(j, 0.0)), abs(raw))
@@ -2038,9 +2253,44 @@ func _joy_steer() -> float:
 		if abs(ax) <= ZONA_MORTA:
 			continue
 		ax = sign(ax) * min(1.0, (abs(ax) - ZONA_MORTA) / (1.0 - ZONA_MORTA))
+		if abs(ax) > abs(joy_an_v):
+			joy_an_v = ax
 		if abs(ax) > abs(best):
 			best = ax
 	return best
+
+
+# direcao na partida: o que e liga/desliga (Zero Delay, setas, teclado) vira aos poucos enquanto segura;
+# o volante analogico (Pico) vale direto
+func _play_steer(dt: float) -> float:
+	if demo_on:
+		return demo_k
+	var kd := Input.get_action_strength("ui_right") - Input.get_action_strength("ui_left")
+	if Input.is_key_pressed(KEY_A):
+		kd -= 1.0
+	if Input.is_key_pressed(KEY_D):
+		kd += 1.0
+	_joy_steer()
+	if abs(joy_dig_v) > abs(kd):
+		kd = joy_dig_v
+	kd = clamp(kd, -1.0, 1.0)
+	if kd == 0.0:
+		dig_steer = move_toward(dig_steer, 0.0, dt / 0.16)      # soltou: volta para o meio
+	elif dig_steer * kd < 0.0:
+		dig_steer = move_toward(dig_steer, 0.0, dt / 0.07)      # virou para o outro lado: passa rapido pelo meio
+	else:
+		if abs(dig_steer) < 0.12:
+			dig_steer = 0.12 * sign(kd)      # resposta na hora, mesmo num toque curtinho
+		dig_steer = move_toward(dig_steer, kd, dt / max(0.05, RAMPA_DIGITAL))
+	var k: float = dig_steer
+	var ka: float = joy_an_v
+	if VOLANTE_MOUSE and abs(mouse_steer) > abs(ka):
+		ka = mouse_steer
+	if abs(ka) > abs(k):
+		k = ka
+	if k == 0.0 and touching:
+		k = touch_steer
+	return clamp(k, -1.0, 1.0)
 
 
 
@@ -2477,7 +2727,7 @@ func _op_close() -> void:
 	if tempo_fase != op_tempo0:      # o circuito depende do tempo da partida: monta tudo de novo
 		get_tree().reload_current_scene()
 		return
-	exit_btn.visible = not modo_ficha
+	exit_btn.visible = false
 	_refresh_menu()
 	if vitrine_on:
 		_demo_start()
@@ -3813,11 +4063,22 @@ func _ell(rad: Vector3, pos: Vector3, col: Color, seg := 10, rings := 6, rot := 
 # sombra "assada" no chao: um disco mais escuro, sem transparencia (custo zero)
 func _shadow(r: float, off := Vector3()) -> void:
 	var c: Vector3 = _xf.xform(off)
-	c = Vector3(c.x + r * 0.35, 0.05, c.z + r * 0.25)
-	for i in 8:
-		var a0: float = i * TAU / 8.0
-		var a1: float = (i + 1) * TAU / 8.0
-		_tri(c, c + Vector3(cos(a0), 0, sin(a0) * 0.8) * r, c + Vector3(cos(a1), 0, sin(a1) * 0.8) * r, Vector3.UP, shadow_col)
+	c = Vector3(c.x + r * 0.3, 0.05, c.z + r * 0.2)
+	if _lod >= 2:      # bem longe: disquinho simples
+		for i in 6:
+			var b0: float = i * TAU / 6.0
+			var b1: float = (i + 1) * TAU / 6.0
+			_tri(c, c + Vector3(cos(b0), 0, sin(b0) * 0.8) * r * 0.8, c + Vector3(cos(b1), 0, sin(b1) * 0.8) * r * 0.8, Vector3.UP, shadow_col)
+		return
+	var ri: float = r * 0.5
+	for i in 10:      # miolo escuro + anel que clareia ate a cor do chao (borda macia, sem transparencia)
+		var a0: float = i * TAU / 10.0
+		var a1: float = (i + 1) * TAU / 10.0
+		var d0 := Vector3(cos(a0), 0, sin(a0) * 0.8)
+		var d1 := Vector3(cos(a1), 0, sin(a1) * 0.8)
+		_tri(c, c + d0 * ri, c + d1 * ri, Vector3.UP, shadow_col)
+		_tri_s(c + d0 * ri, c + d0 * r, c + d1 * r, Vector3.UP, Vector3.UP, Vector3.UP, shadow_col, shadow_rim, shadow_rim)
+		_tri_s(c + d0 * ri, c + d1 * r, c + d1 * ri, Vector3.UP, Vector3.UP, Vector3.UP, shadow_col, shadow_rim, shadow_col)
 
 
 # solido arredondado: um perfil lateral (z, y) esticado na largura, com as
@@ -4185,14 +4446,53 @@ func _obj(t: String, d: float, l: float, y: float, r: float, mat: Material = nul
 
 
 func _coin(d: float, l: float, y := 1.0) -> void:
-	var o := _obj("coin", d, l, y, 0.9, coin_mat)
-	var n: MeshInstance = o.n
-	o["yaw"] = n.rotation.y
+	# so os dados: o no da moeda nasce quando ela chega perto (_objs_make)
+	objs.append({"t": "coin", "d": d, "lat": l, "y": y, "r": 0.9, "on": true, "show": true, "yaw": _yaw(d)})
+
+
+func _coin_make(o: Dictionary) -> void:
+	var n := MeshInstance.new()
+	n.mesh = _mesh_of("coin")
+	n.material_override = coin_mat
+	n.translation = _pos(o.d, o.lat, o.y)
+	n.rotation.y = o.yaw
+	n.visible = false
+	objs_root.add_child(n)
 	var h := MeshInstance.new()
 	h.mesh = halo_mesh
 	h.cast_shadow = GeometryInstance.SHADOW_CASTING_SETTING_OFF
 	n.add_child(h)
+	o["n"] = n
 	o["h"] = h
+
+
+# cria os nos das moedas que estao chegando (poucas por quadro: nada de pico)
+func _objs_make(upto: float) -> void:
+	var n_objs := objs.size()
+	if obj_mk < obj_lo:
+		obj_mk = obj_lo
+	while obj_mk < n_objs and objs[obj_mk].d < upto:
+		var o: Dictionary = objs[obj_mk]
+		if not o.has("n"):
+			_coin_make(o)
+		obj_mk += 1
+
+
+# objetos da partida que acabou: escondidos na hora e apagados aos poucos
+func _trash_tick() -> void:
+	var budget := 14
+	while budget > 0 and not obj_trash.empty():
+		var r = obj_trash[0]
+		if not is_instance_valid(r):
+			obj_trash.pop_front()
+			continue
+		var cc: int = r.get_child_count()
+		if cc == 0:
+			r.free()
+			obj_trash.pop_front()
+			continue
+		r.get_child(cc - 1).free()
+		budget -= 1
 
 
 # estrela de 5 pontas em relevo, de frente para o eixo Z
@@ -4485,7 +4785,8 @@ func _theme_env(i: int) -> void:
 	var th: Dictionary = THEMES[i]
 	var hor: Color = th.hor
 	var ground: Color = th.ground
-	shadow_col = ground.darkened(0.3)
+	shadow_col = ground.darkened(0.26)
+	shadow_rim = ground
 	hill_col = th.get("hill", ground.darkened(0.12))
 	# clima do tema: dia, por do sol ou noite (luz mais fraca e neon aceso)
 	var night: float = th.get("night", 0.0)
@@ -5544,7 +5845,13 @@ func _fauna_tick(dt: float) -> void:
 					c.peak = false
 					var d0: float = pd + (sp[7] + randf() * 18.0 if state == PLAY else rand_range(30.0, 50.0))
 					var side := 1.0 if randf() < 0.5 else -1.0
-					c.p0 = _pos(d0, side * rand_range(sp[8], sp[9]), 0.0)
+					var l0: float = side * rand_range(sp[8], sp[9])
+					c.d0 = d0
+					if has_method("_fa_ok") and not call("_fa_ok", d0, l0):      # ali e chao (aeroporto): espera o mar
+						c.t = c.cyc - 0.8      # tenta de novo daqui a pouco, longe da terra
+						c.p0 = Vector3(0, -500.0, 0)
+					else:
+						c.p0 = _pos(d0, l0, 0.0)
 					var yw: float = _yaw(d0) + side * PI * 0.5 + rand_range(-0.5, 0.5)
 					if sp[6] > 1.5:      # pinguins: pulam na mesma direcao do barco, apostando corrida
 						yw = _yaw(d0) + rand_range(-0.15, 0.15)
@@ -5553,8 +5860,12 @@ func _fauna_tick(dt: float) -> void:
 					c.dir = Vector3(-sin(yw), 0.0, -cos(yw))
 					c.py = -1.0
 				var u: float = c.t / T
-				n.visible = u <= 1.0
-				if u <= 1.0:
+				# pulo que ficou de outra partida (o jogo recomecou ou trocou de lugar): some e sorteia outro
+				if c.p0.y > -100.0 and c.has("d0") and (c.d0 < pd - 60.0 or c.d0 > pd + 260.0):
+					c.p0 = Vector3(0, -500.0, 0)
+					c.t = max(c.t, c.cyc - 0.8)
+				n.visible = u <= 1.0 and c.p0.y > -100.0
+				if n.visible:
 					var dirv: Vector3 = c.dir
 					var run: float = 16.0 * sc
 					var p: Vector3 = c.p0 + dirv * (u - 0.5) * run
@@ -6588,7 +6899,7 @@ func _make_ui() -> void:
 	exit_btn.focus_mode = Control.FOCUS_NONE
 	exit_btn.rect_position = Vector2(16, 16)
 	exit_btn.rect_size = Vector2(64, 64)
-	exit_btn.visible = not modo_ficha
+	exit_btn.visible = false      # na maquina nao existe mouse: nada de X na tela
 	var ci := CoinIcon.new()
 	ci.rect_position = Vector2(104, 24)
 	ci.rect_size = Vector2(48, 48)
@@ -6606,7 +6917,20 @@ func _make_ui() -> void:
 	hud.add_child(hud_clk)
 	time_lbl = _label(hud, "0:00", [42, 36, 40, 36][UI_LAYOUT])
 	time_w = time_lbl.get_minimum_size().x
-	msg_lbl = _label(hud, "", 96, Color(1.0, 0.95, 0.3))
+	msg_lbl = _label(hud, "", 76, Color(1.0, 0.95, 0.3))
+	say_bg = Panel.new()
+	var ssb := StyleBoxFlat.new()
+	ssb.bg_color = Color(UI_DARK.r, UI_DARK.g, UI_DARK.b, 0.78)
+	ssb.border_color = UI_ACCENT
+	ssb.set_border_width_all(4)
+	ssb.set_corner_radius_all(30)
+	ssb.shadow_color = Color(0, 0, 0, 0.3)
+	ssb.shadow_size = 6
+	say_bg.add_stylebox_override("panel", ssb)
+	say_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	say_bg.visible = false
+	hud.add_child(say_bg)
+	say_lbl = _label(say_bg, "", 40, Color(1.0, 0.95, 0.4))
 	hint2_lbl = _label(hud, ACTION_HINT, 28, Color(1.0, 1.0, 1.0, 0.9))
 	hint2_lbl.visible = MOSTRAR_DICA_BOTAO
 	bar = ProgressBar.new()
@@ -7058,7 +7382,8 @@ func _make_load_ui() -> void:
 	lb.set_corner_radius_all(11)
 	load_bar.add_stylebox_override("bg", lb)
 	load_box.add_child(load_bar)
-	load_tip = _label(load_box, "VIRE O VOLANTE para os lados   •   " + ACTION_HINT, 30, Color(1, 1, 1, 0.92))
+	load_tip = _label(load_box, "", 30, Color(1, 1, 1, 0.92))
+	load_tip.visible = false
 	load_box.visible = false
 
 
@@ -7257,6 +7582,9 @@ const GLYPHS := "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyzÁÂÃÀÉ�
 # "aquece" a GPU: cada material e cada efeito aparece uma vez na frente da camera, escondido
 # pela abertura. A Mali compila o shader agora e o primeiro estouro/moeda/arco nao engasga.
 func _warm() -> void:
+	for fk in ["fin_podium", "fin_trophy", "fin_balloon", "fin_rainbow", "fin_pjump", "fin_dolphin"]:
+		if has_method("m_" + fk):
+			_mesh_of(fk)
 	var mats := {}
 	_warm_scan(self, mats)
 	var extra := [gmat, ghost_mat, umat, vmat, smat, glow_mat, star_mat, blob_mat, boom_ring_mat, fauna_mat]
@@ -7295,6 +7623,7 @@ func _warm() -> void:
 		var cp2: CPUParticles = sv[0]
 		if is_instance_valid(cp2):
 			cp2.global_transform = sv[1]
+			cp2.restart()      # apaga as particulas do aquecimento (senao ficavam congeladas e viravam manchas na pista)
 			cp2.emitting = sv[2]
 			cp2.visible = sv[3]
 	root.queue_free()
@@ -7397,7 +7726,7 @@ func _layout() -> void:
 	var pr: float = [32.0, 22.0, 26.0, 22.0][L]     # folga depois (inclinacao do card)
 	var cw: float = pl + 58.0 + coin_lbl.rect_size.x + pr
 	var iw: float = pl + info_lbl.rect_size.x + pr
-	var p1 := Vector2(92, 14)
+	var p1 := Vector2(16, 14)
 	var p2 := Vector2(vs.x - iw - 16.0, 14)
 	var tw: float = pl + 58.0 + max(time_w, time_lbl.rect_size.x) + pr
 	var p3 := Vector2()
@@ -7446,8 +7775,6 @@ func _layout() -> void:
 		load_txt.rect_position = Vector2((vs.x - 220.0) * 0.5, vs.y * 0.5 + 132.0)
 		load_bar.rect_size = Vector2(520, 22)
 		load_bar.rect_position = Vector2((vs.x - 520.0) * 0.5, vs.y * 0.5 + 180.0)
-		load_tip.rect_size = load_tip.get_minimum_size()
-		load_tip.rect_position = Vector2((vs.x - load_tip.rect_size.x) * 0.5, vs.y - 86.0)
 	hud_p1.rect_position = p1
 	hud_p1.rect_size = Vector2(cw, 68)
 	hud_ci.rect_position = p1 + Vector2(pl, 10)
@@ -7465,6 +7792,11 @@ func _layout() -> void:
 		exit_btn.rect_position = Vector2(vs.x - 80.0, vs.y * 0.5 - 32.0) if L != 3 else Vector2(16, 242 if hud_p2.visible else 166)
 	hint2_lbl.rect_position = Vector2((vs.x - hint2_lbl.rect_size.x) * 0.5, hint_y)
 	msg_lbl.rect_position = Vector2((vs.x - msg_lbl.rect_size.x) * 0.5, msg_y + msg_dy)
+	if say_bg.visible:
+		var ssz: Vector2 = say_lbl.rect_size + Vector2(64, 18)
+		say_bg.rect_size = ssz
+		say_bg.rect_position = Vector2((vs.x - ssz.x) * 0.5 + say_dx, msg_y + 10.0)
+		say_lbl.rect_position = (ssz - say_lbl.rect_size) * 0.5
 	msg_lbl.rect_pivot_offset = msg_lbl.rect_size * 0.5      # recado comprido encolhe para caber na tela
 	msg_lbl.rect_scale = Vector2.ONE * min(1.0, (vs.x - 64.0) / max(1.0, msg_lbl.rect_size.x)) * msg_zoom
 	if not menu.visible:
@@ -7517,17 +7849,19 @@ func _layout() -> void:
 func _say(txt: String, big := false) -> void:
 	if not big:
 		return
-	if msg_tw and msg_tw.is_valid():
-		msg_tw.kill()
-	msg_lbl.text = txt
-	msg_lbl.add_color_override("font_color", Color(1.0, 0.95, 0.3))
-	msg_lbl.modulate = Color(1, 1, 1, 1)
-	msg_lbl.rect_rotation = 0.0
-	msg_zoom = 1.0
-	msg_dy = 0.0
-	msg_tw = create_tween()
-	msg_tw.tween_interval(0.8)
-	msg_tw.tween_property(msg_lbl, "modulate:a", 0.0, 0.4)
+	# so jogadas especiais: uma faixa pequena entra deslizando, fica um instante e sai pelo outro lado
+	if say_tw and say_tw.is_valid():
+		say_tw.kill()
+	say_lbl.text = txt
+	say_lbl.rect_size = say_lbl.get_minimum_size()
+	say_bg.visible = true
+	say_bg.modulate = Color(1, 1, 1, 1)
+	say_dx = -1400.0
+	say_tw = create_tween()
+	say_tw.tween_property(self, "say_dx", 0.0, 0.24).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	say_tw.tween_interval(0.95)
+	say_tw.tween_property(self, "say_dx", 1400.0, 0.28).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	say_tw.tween_callback(say_bg, "hide")
 
 
 # contagem de largada com a cara de cada jogo:
@@ -7553,7 +7887,7 @@ func _count_say(n: int) -> void:
 	msg_tw = tw
 	match L:
 		0:      # bate na tela e treme de leve
-			msg_zoom = 2.2
+			msg_zoom = 1.6
 			tw.tween_property(self, "msg_zoom", 1.0, 0.2).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 			tw.tween_property(self, "msg_zoom", 1.08 if go else 1.0, 0.5 if go else 0.45)
 			tw.tween_property(msg_lbl, "modulate:a", 0.0, 0.25)
@@ -7773,6 +8107,47 @@ func _add_credit() -> void:
 
 
 # ---------------------------------------------------------------- fluxo
+func _gov_tick(raw: float) -> void:
+	if raw > 0.25 or Engine.time_scale != 1.0:      # quadro de carregamento (ou teste acelerado): nao conta
+		return
+	gov_wait -= raw
+	gov_t += raw
+	gov_n += 1
+	if gov_t < 3.0:
+		return
+	var fps: float = gov_n / gov_t
+	gov_t = 0.0
+	gov_n = 0
+	if gov_wait > 0.0:
+		return
+	var hz: float = OS.get_screen_refresh_rate()
+	if not (hz >= 30.0):
+		hz = 60.0
+	if fps >= min(hz, 60.0) * 0.86:
+		return
+	gov_wait = 4.0
+	while gov_lvl < 6:
+		gov_lvl += 1
+		match gov_lvl:
+			1:      # PC: volta para o alcance da TV box
+				if pc_k > 1.0:
+					pc_k = 1.0
+					_set_quality(quality)
+					return
+			2:      # anti-serrilhado desligado
+				if get_viewport().msaa != Viewport.MSAA_DISABLED:
+					get_viewport().msaa = Viewport.MSAA_DISABLED
+					return
+			3:      # tela maior que 720p: o 3D passa a ser desenhado em 1280x720 e ampliado
+				if OS.window_size.y > TELA.y * 1.2:
+					get_tree().set_screen_stretch(SceneTree.STRETCH_MODE_VIEWPORT, SceneTree.STRETCH_ASPECT_EXPAND, TELA)
+					return
+			4, 5:   # enxerga um pouco menos longe
+				if quality > 0:
+					_set_quality(quality - 1)
+					return
+
+
 func _set_quality(q: int) -> void:
 	quality = int(clamp(q, 0, 2))
 	var far: float = [140.0, 190.0, VER_LONGE][quality] * pc_k
@@ -7824,19 +8199,23 @@ func _wheel_geo(r: float, w: float, c: Color, pos := Vector3()) -> void:
 
 
 # baked = true: rodas fundidas no mesmo mesh (rivais); false: so a carroceria
-func _vehicle_mesh(c: Color, baked := true, mi := -1, lo := false) -> Mesh:
+func _vehicle_mesh(c: Color, baked := true, mi := -1, lo := false, mid := false) -> Mesh:
 	_bm = mi if mi >= 0 else model_i
-	var key := "veh%d" % _bm + c.to_html() + str(baked) + ("lo" if lo else "")
+	var key := "veh%d" % _bm + c.to_html() + str(baked) + ("lo" if lo else "") + ("mid" if mid else "")
 	if not _meshes.has(key):
 		_begin()
 		_hq = 1 if baked else 2
 		if lo:      # versao de longe: sem curvas extras e com poucos lados
 			_hq = 0
 			_lod = 1
+		elif mid:   # meia distancia: sem as curvas extras (metade dos vertices), rodas simples
+			_hq = 0
 		_build_vehicle(c)
 		if baked:
 			_kid_static(c)
 		if baked:
+			if mid:
+				_lod = 1
 			for wd in _wheel_defs():
 				_wheel_geo(wd[1], wd[2], c, wd[0])
 		_meshes[key] = _done()
@@ -8715,13 +9094,18 @@ func _reset_run(i: int, start_d: float) -> void:
 	ghost_on = false
 	# moedas e obstaculos da partida inteira (todas as voltas), em ordem de distancia
 	if objs_root:
-		objs_root.queue_free()
+		if booting:
+			objs_root.free()      # ainda na abertura: pode apagar tudo de uma vez
+		else:
+			objs_root.visible = false      # some na hora e e apagado aos poucos (_trash_tick)
+			obj_trash.append(objs_root)
 	objs_root = Spatial.new()
 	add_child(objs_root)
 	objs.clear()
 	_gen_level()
 	objs.sort_custom(self, "_by_d")
 	obj_lo = 0
+	obj_mk = 0
 	lap_now = 0
 	_respawn_player()
 	pd = start_d
@@ -8754,6 +9138,19 @@ func _reset_run(i: int, start_d: float) -> void:
 	cam_look = 0.0
 	cam_roll = 0.0
 	cam.translation = _pos(pd - CAM_BACK, 0.0, py + CAM_UP)
+	_objs_make(pd + 260.0)
+	if player:
+		_parts_clear(player)      # rastro/fumaca de outra partida nao reaparece no lugar antigo
+
+
+# zera as particulas (as que estavam escondidas voltariam congeladas no lugar antigo)
+func _parts_clear(n: Node) -> void:
+	for c in n.get_children():
+		if c is CPUParticles:
+			var e: bool = c.emitting
+			c.restart()
+			c.emitting = e
+		_parts_clear(c)
 
 
 func _go_menu() -> void:
@@ -8961,7 +9358,7 @@ func _make_attract() -> void:
 	att_cta_bg.add_stylebox_override("panel", cb)
 	att_cta_bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	att.add_child(att_cta_bg)
-	att_cta = _label(att_cta_bg, "", 58, Color.white)
+	att_cta = _label(att_cta_bg, "", 46, Color.white)
 	att_sub = _label(att, "", 30, Color(1, 1, 1, 0.95))
 	att_fade = ColorRect.new()
 	att_fade.color = Color(0, 0, 0, 0)
@@ -8992,11 +9389,8 @@ func _att_tick(dt: float) -> void:
 	# convite: livre = aperte o botao; ficha = insira a ficha (com credito: aperte o botao)
 	var need_coin: bool = modo_ficha and credits < fichas_partida
 	att_cta.text = "INSIRA A FICHA!" if need_coin else "APERTE O BOTÃO E JOGUE!"
-	var tips := ["GIRE O VOLANTE PARA OS LADOS", ACTION_HINT, "PEGUE AS " + str(COIN_NAME).to_upper() + "!", "ESCOLHA: MENINO OU MENINA, O VEÍCULO E O CENÁRIO"]
-	var sub: String = tips[int(t_all / 3.5) % tips.size()]
-	if modo_ficha:
-		sub = "CRÉDITOS: %d   •   " % credits + sub
-	att_sub.text = sub
+	att_sub.text = "CRÉDITOS: %d" % credits if modo_ficha else ""
+	att_sub.visible = modo_ficha
 	att_cta.rect_size = att_cta.get_minimum_size()
 	var cs: Vector2 = att_cta.rect_size + Vector2(80, 26)
 	att_cta_bg.rect_size = cs
@@ -9185,9 +9579,11 @@ func _read_steer() -> float:
 
 
 func _process(dt: float) -> void:
+	if state == PLAY and count_t <= 0.0 and not building:
+		_gov_tick(dt)
 	dt = min(dt, 0.05)
 	t_all += dt
-	steer = lerp(steer, _read_steer(), min(1.0, dt * 12.0))
+	steer = lerp(steer, _play_steer(dt), min(1.0, dt * 12.0))
 	_layout()
 	_vista_tick(dt)
 	if load_box.visible:
@@ -9196,6 +9592,8 @@ func _process(dt: float) -> void:
 	_engine_tick(dt)
 	_amb_tick(dt)
 	_att_tick(dt)
+	if not obj_trash.empty():
+		_trash_tick()
 	_hud_logo_tick()
 	_op_hold_tick(dt)
 	if op_on:
@@ -9276,14 +9674,6 @@ func _process(dt: float) -> void:
 				_play(dt)
 				_clock(dt)
 				_collide()
-				# qualidade adaptativa: se o FPS cair, enxerga menos longe
-				fps_t += dt
-				fps_n += 1
-				if fps_t > 4.0:
-					if fps_n / fps_t < 24.0 and quality > 0:
-						_set_quality(quality - 1)
-					fps_t = 0.0
-					fps_n = 0
 			_place(dt)
 			coin_lbl.text = str(int(max(0, run_coins - coin_air)))
 			info_lbl.text = _hud_text()
@@ -9345,12 +9735,19 @@ func _process(dt: float) -> void:
 	# so mostra (e gira) o que esta perto: menos draw calls
 	var show_far: float = [95.0, 115.0, 135.0][quality] * pc_k
 	var n_objs := objs.size()
+	_objs_make(pd + show_far + 60.0)
 	while obj_lo < n_objs and objs[obj_lo].d < pd - 14.0:      # o que ficou para tras sai da conta
-		if objs[obj_lo].on and objs[obj_lo].t == "coin":
+		var po: Dictionary = objs[obj_lo]
+		if po.on and po.t == "coin":
 			coin_streak = 0
-		var gone: MeshInstance = objs[obj_lo].n
-		if gone.visible:
-			gone.visible = false
+		if po.has("n"):
+			var gone: MeshInstance = po.n
+			if po.t == "coin":      # moeda que ficou para tras: o no e apagado (a cena fica leve)
+				gone.free()
+				po.erase("n")
+				po.erase("h")
+			elif gone.visible:
+				gone.visible = false
 		obj_lo += 1
 	var oi := obj_lo
 	while oi < n_objs:
@@ -9431,6 +9828,8 @@ func _finale(dt: float) -> void:
 func _finale_end() -> void:
 	fin_on = false
 	fin_turn = PI
+	if has_method("_finale_clear"):
+		call("_finale_clear")
 	if fin_root:
 		fin_root.queue_free()
 		fin_root = null

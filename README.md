@@ -10,6 +10,7 @@ Corrida pelo mundo contra 7 rivais com 7 carros de corrida maluca. O jogador gir
 - **5 mundos**: Praia, Egito, Roma, Castelo, Japão.
 - **Largada no grid**: os 7 rivais já aparecem alinhados na frente durante a contagem própria do jogo (semáforo **LARGADA!**) e aceleram junto.
 - **Posições na corrida**: ultrapassar sobe de posição; bater faz os rivais passarem.
+- **Rivais que disputam**: cada rival tem o seu ritmo e a sua esperteza; eles desviam (ou não) dos cones e do óleo, rodam quando batem, batem entre si, pegam turbo e saltam nas rampas, e alguns fecham a sua passagem por um instante. Para ganhar é preciso pegar turbo e não errar.
 - **Batida entre carros com física**: quem vem mais rápido empurra o outro (para a frente e para o lado), com faíscas e som de lataria.
 - **Drift**: volante bem virado em velocidade solta fumaça dos pneus e vale moedas; **rampa de pirueta**: o carro salta e gira no ar.
 - 7 carros, todos com desenho próprio: **Speed** (carro-bala branco com detalhes vermelhos, barbatana e o dardo da Lazer & Sport com as listras brancas), **Motor X** (monoposto verde-limão de rodas expostas com o dardo preto e branco), Bólido, Foguete, Tubarão, Monstrão e Calhambeque.
@@ -67,6 +68,19 @@ O jogo aceita o Pico de dois jeitos (os dois ao mesmo tempo):
 
 **Pico como teclado**: setas ou A/D = direção; Enter, Espaço, X, Z, Ctrl ou Shift = o botão; **5**, **C**, **F1** ou **5 do teclado numérico** = ficha (`TECLAS_FICHA`).
 
+## Controle com a placa Zero Delay (sem programar nada)
+A **Zero Delay** (placa USB de fliperama, a "DragonRise Generic USB Joystick") também serve: liga no USB e o Windows e a TV Box já reconhecem como controle. Desenho das ligações: **`montagem/MONTAGEM_ZERO_DELAY.png`** (detalhes no [MONTAGEM.md](MONTAGEM.md)).
+
+| Na placa Zero Delay | No jogo |
+|---|---|
+| Conector do joystick: **LEFT** e **RIGHT** (+ GND) ligados a **2 microswitches** no eixo do volante | direção |
+| **K1** | **o botão** (K1 a K8 servem) |
+| **K12** (pelo optoacoplador PC817) | **ficha** (K9 a K12 servem) |
+
+- A Zero Delay não tem entrada para potenciômetro: o volante dela é **digital** (esquerda / meio / direita). O jogo percebe isso sozinho e **vira aos poucos enquanto a criança segura** (um toque vira só um pouco; segurando ~0,4 s vira tudo; soltou, volta para o meio). `RAMPA_DIGITAL` ajusta esse tempo; `VOLANTE_DIGITAL` força digital (1) ou analógico (2) se precisar.
+- Funciona igual no Windows e no Android: o jogo aceita a numeração de botões das duas plataformas (no Android a placa conta os botões a partir de 20).
+- Se a placa tiver chave de modo (analógico/digital), qualquer posição serve. Direção trocada: **INVERTER VOLANTE** nas configurações (ou troque os fios LEFT e RIGHT).
+
 **O padrão é o modo livre**: joga sem ficha. Para máquina com moedeiro, mude **MODO DE JOGO → COM FICHA** nas configurações (e **FICHAS POR PARTIDA**).
 
 ## Configurações (só o operador)
@@ -106,7 +120,7 @@ Para o APK, instale o Android SDK e um JDK e aponte em *Editor → Configuraçõ
 
 O mesmo projeto gera as duas: o jogo vê sozinho onde está rodando (`PERFIL_PC`).
 
-Como o jogo poupa a GPU: sem sombras em tempo real, luz por vértice, cenário fundido em blocos de 100 m (1 desenho por bloco), bichos parados que se mexem pela placa de vídeo (sem custo para o processador), peças longe da pista com menos polígonos, efeitos animados só nas coisas que chamam atenção (moedas, portais, nuvem de raio) e o veículo/piloto caprichados. Tudo é montado na abertura, então a partida não para para carregar. Se o FPS cair abaixo de 24, o jogo reduz sozinho a distância de visão.
+Como o jogo poupa a GPU: sem sombras em tempo real, luz por vértice, cenário fundido em blocos de 100 m (1 desenho por bloco), bichos parados que se mexem pela placa de vídeo (sem custo para o processador), peças longe da pista com menos polígonos, efeitos animados só nas coisas que chamam atenção (moedas, portais, nuvem de raio) e o veículo/piloto caprichados. Tudo é montado na abertura, então a partida não para para carregar. Moedas e enfeites da pista são criados aos poucos, à frente do jogador, e o que ficou para trás é desmontado em pedacinhos a cada quadro, então trocar de cenário ou recomeçar não dá engasgo. Os rivais longe usam versões mais leves do veículo e o mais próximo usa a completa. **Regulador de quadros**: se o jogo não acompanhar a taxa da tela por alguns segundos, ele alivia em degraus, um por vez (perfil PC → sem anti-serrilhado → cenário 3D em 720p → menos distância de visão), e para no primeiro degrau que resolver.
 
 ## Estado dos testes
 - Testado no Godot 3.6 em PC Linux com renderizador por software: abertura, vitrine, escolhas, os 5 mundos jogados por um piloto automático de teste, coleta e efeitos, a festa de chegada, a tela final e a tela de configurações (entrar segurando o botão, mudar valores, salvar e sair), sem erro de script.
