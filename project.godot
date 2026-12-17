@@ -6,7 +6,10 @@ config_version=4
 config/name="Speed Kids"
 run/main_scene="res://Main.tscn"
 config/icon="res://icon.png"
-boot_splash/bg_color=Color( 0.05, 0.1, 0.32, 1 )
+boot_splash/image="res://abertura.png"
+boot_splash/fullsize=true
+boot_splash/use_filter=true
+boot_splash/bg_color=Color( 0.09, 0.09, 0.12, 1 )
 
 [display]
 

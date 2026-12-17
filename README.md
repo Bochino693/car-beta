@@ -20,7 +20,7 @@ Corrida pelo mundo contra 7 rivais com 7 carros de corrida maluca. O jogador gir
 - **Som**: trilha própria (rock de corrida), motor próprio, efeitos e **som de ambiente de cada cenário** (`ambiente_N.ogg`: ondas, vento, pássaros, pinguins, grilos, cidade neon...).
 
 ## Como funciona na máquina
-1. Tela de abertura com o logo da Lazer & Sport e a **barra de carregamento**: o jogo monta tudo antes (cenários, veículos, pilotos, efeitos), para não travar depois.
+1. Ao ligar já aparece o logo da Lazer & Sport (a tela do Godot não aparece mais, nem no PC nem na TV Box). Depois vem a abertura do jogo com a **barra de carregamento**: o jogo monta tudo antes (cenários, veículos, pilotos, efeitos), para não travar depois.
 2. **Vitrine** (máquina parada): o jogo joga sozinho, trocando de veículo, piloto e cenário, com o nome do jogo e o chamado para jogar. O primeiro aperto do botão (ou a ficha, no modo ficha) começa.
 3. **Quem vai pilotar?** menino ou menina.
 4. Escolha do **carro**: as miniaturas de todos ficam lado a lado, o volante passa de uma para outra e o botão confirma (o modelo grande gira na vitrine).
@@ -112,4 +112,4 @@ Como o jogo poupa a GPU: sem sombras em tempo real, luz por vértice, cenário f
 - **Ainda não foi testado em uma TV Box Mali-450 real**, nem com o Pico e o moedeiro de verdade (o programa do Pico em `montagem/pico` não foi rodado numa placa), e os sons foram gerados por síntese e **não foram ouvidos**: faça esses testes antes de vender e ajuste as constantes acima se precisar.
 
 ## Créditos
-Fonte do jogo sob licença SIL Open Font License (Google Fonts). Trilha, ambientes e efeitos: composição original gerada por síntese. Logo: Lazer & Sport.
+Feito com o motor **Godot Engine 3.6** (licença MIT, © 2007-2014 Juan Linietsky, Ariel Manzur; © 2014-presente colaboradores do Godot Engine). A abertura do Godot foi trocada pela da Lazer & Sport (logo na cor do jogo, no mesmo lugar da abertura do jogo); o aviso de licença do motor e dos componentes dele fica no arquivo `LICENCAS.txt`, que deve acompanhar o jogo. Fonte do jogo sob licença SIL Open Font License (Google Fonts). Trilha, ambientes e efeitos: composição original gerada por síntese. Logo: Lazer & Sport.
