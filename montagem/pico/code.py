@@ -30,14 +30,14 @@ botao = digitalio.DigitalInOut(board.GP15)
 botao.switch_to_input(pull=digitalio.Pull.UP)
 moeda = digitalio.DigitalInOut(board.GP9)
 moeda.switch_to_input(pull=digitalio.Pull.UP)
-config = digitalio.DigitalInOut(board.GP14)  # botão de serviço escondido no gabinete: segure 2 s para abrir as configurações (tecla 9)
-config.switch_to_input(pull=digitalio.Pull.UP)
+servico = digitalio.DigitalInOut(board.GP14)  # segure 2 s: configurações (tecla 9)
+servico.switch_to_input(pull=digitalio.Pull.UP)
 led = digitalio.DigitalInOut(board.LED)
 led.switch_to_output()
 
 ultimo = None
 moeda_antes = True
-config_antes = True
+servico_antes = True
 moeda_t = 0.0
 media = pot.value
 
@@ -61,11 +61,11 @@ while True:
         teclado.send(TECLA_FICHA)
     moeda_antes = m
     # botao de servico: a tecla 9 fica apertada enquanto ele estiver apertado (o jogo pede 2 s)
-    c = config.value
-    if config_antes and not c:
+    c = servico.value
+    if servico_antes and not c:
         teclado.press(TECLA_CONFIG)
-    elif c and not config_antes:
+    elif c and not servico_antes:
         teclado.release(TECLA_CONFIG)
-    config_antes = c
+    servico_antes = c
     led.value = bool(b) or (agora - moeda_t < 0.3) or not c
     time.sleep(0.004)
