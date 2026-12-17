@@ -1,6 +1,6 @@
 # Speed Kids
 
-Jogo 3D infantil da **Lazer & Sport** para TV Box (GPU Mali-450) em máquina de ficha, feito em **Godot 3.6 / GLES2**.
+Jogo 3D infantil da **Lazer & Sport** para TV Box (padrão: **Aquário STV-3000 Plus**, 2 GB; também roda nas caixas Mali-450) em máquina de ficha, feito em **Godot 3.6 / GLES2**.
 
 Corrida pelo mundo contra 7 rivais com 7 carros de corrida maluca. O jogador gira o volante, ultrapassa todo mundo e tenta chegar em 1º.
 
@@ -37,16 +37,16 @@ Se a criança não apertar nada, cada escolha confirma sozinha em `TEMPO_ESCOLHA
 | Arquivo | Para quê |
 |---|---|
 | `SpeedKids.exe` | Windows 64 bits, um arquivo só, abre em **tela cheia** (F11 alterna), com o ícone do jogo |
-| `SpeedKids.apk` | TV Box: aparece na lista de apps e também no início das caixas com **Android TV** |
-| `SpeedKids_quiosque.apk` | TV Box em **modo quiosque**: o jogo vira a tela inicial da caixa (ligou, abriu o jogo) |
+| `SpeedKids.apk` | TV Box: **um APK só**. Aparece na lista de apps e no início das caixas com **Android TV**; o **modo quiosque** liga e desliga nas configurações do jogo |
 
 ### Modo quiosque (TV Box abre direto no jogo)
-O Android não deixa um app abrir sozinho só por ter sido instalado; o jeito certo é o jogo ser a **tela inicial**:
-1. Instale o `SpeedKids_quiosque.apk` (no lugar do APK comum, não os dois).
-2. Aperte a tecla **Home/Início** do controle remoto: a caixa pergunta qual tela inicial usar → escolha **Speed Kids** → **Sempre**.
-3. Pronto: ao ligar a TV Box o jogo abre sozinho, em tela cheia imersiva, e a tecla Home volta para o jogo.
+O Android não deixa um app abrir sozinho só por ter sido instalado; o jeito certo é o jogo ser a **tela inicial**. Isso fica na opção **QUIOSQUE (TV BOX)** das configurações (vem **SIM** de fábrica):
+1. Instale o `SpeedKids.apk` e abra o jogo.
+2. Aperte a tecla **Home/Início** do controle remoto (ou saia das configurações com QUIOSQUE em SIM): a caixa pergunta qual tela inicial usar → escolha **Speed Kids** → **Sempre**.
+3. Pronto: ao ligar a TV Box o jogo abre sozinho, em tela cheia imersiva, e a tecla Home volta para o jogo. Com o quiosque ligado, o botão **Voltar não fecha o jogo**.
 
-Para manutenção: no menu, aperte **Voltar/Esc 3 vezes em 2 segundos** para fechar o jogo. Para desfazer o quiosque: *Configurações → Apps → Speed Kids → Abrir por padrão → Limpar padrões*, ou pelo cabo: `adb uninstall br.com.lazersport.speedkids`.
+A linha QUIOSQUE mostra se já está tudo certo: **"SIM: abre ao ligar"** ou **"SIM: ao sair, escolha o jogo e SEMPRE"**.
+Para manutenção (voltar a ser um app comum): configurações → **QUIOSQUE → NÃO** → SALVAR E SAIR. O jogo deixa de ser tela inicial na hora e o Voltar volta a fechar o jogo (no modo ficha, 3 vezes em 2 segundos).
 Os APKs são assinados com chave de **depuração** (para instalar direto na caixa). Para vender em loja, gere a sua chave de release (veja abaixo).
 
 ## Controle com Raspberry Pi Pico (volante + 1 botão + ficheiro)
@@ -86,13 +86,13 @@ A **Zero Delay** (placa USB de fliperama, a "DragonRise Generic USB Joystick") t
 ## Configurações (só o operador)
 - **Entrar**: segure o **BOTÃO por 4 segundos na abertura** (tela com o logo da Lazer & Sport, logo depois de ligar). Aparece "CONTINUE SEGURANDO" e depois "JÁ VAI ABRIR". Com teclado: **F2**; no controle remoto da TV Box: tecla **MENU**.
 - **Usar**: volante para os lados muda o valor; o **BOTÃO** vai para o próximo item; no último item, **SALVAR E SAIR**, o botão salva e volta para o jogo. (Teclado: setas, Enter; Esc salva e sai.)
-- **Itens**: tempo da partida (1 a 5 min), modo de jogo (LIVRE / COM FICHA), fichas por partida, volume, música, inverter volante, vitrine (o jogo jogando sozinho na espera), **teste do volante** (a bolinha anda junto com o volante), **contador** de partidas e fichas (segure o volante virado 1,5 s para zerar) e **padrão de fábrica** (idem).
+- **Itens**: tempo da partida (1 a 5 min), modo de jogo (LIVRE / COM FICHA), fichas por partida, volume, música, inverter volante, vitrine (o jogo jogando sozinho na espera), **quiosque** (o jogo vira a tela inicial da TV box), **teste do volante** (a bolinha anda junto com o volante), **contador** de partidas e fichas (segure o volante virado 1,5 s para zerar) e **padrão de fábrica** (idem).
 - Fica salvo na TV Box/PC e vale nas próximas vezes. Se ninguém mexer por 2 minutos, a tela salva e fecha sozinha.
 
 ## Como abrir e exportar no Godot
 1. Abra o Godot **3.6** → *Importar* → escolha o `project.godot` desta pasta → **F5** para jogar.
 2. Todo o jogo está em um único script (`speed_kids.gd`); o `Main.tscn` é só um nó vazio com o script. Imagens, fonte e sons são opcionais (sem o arquivo, o jogo usa uma versão feita por código).
-3. Exportar: *Projeto → Exportar* → perfil **Windows Desktop** ou **Android (TV Box Mali-450)** (ARM 32 + 64 bits, OpenGL ES 2.0, tela cheia imersiva). Pela linha de comando:
+3. Exportar: *Projeto → Exportar* → perfil **Windows Desktop** ou **Android (TV Box Mali-450)** (ARM 32 + 64 bits, OpenGL ES 2.0, tela cheia imersiva; serve para a Aquário também). Pela linha de comando (o `.apk` pronto da pasta de downloads ainda recebe o plugin do quiosque, que a exportação comum do Godot não coloca):
 
 ```
 godot --no-window --export "Windows Desktop" build/SpeedKids.exe
@@ -106,7 +106,10 @@ Para o APK, instale o Android SDK e um JDK e aponte em *Editor → Configuraçõ
 |---|---|
 | `MODO_FICHA`, `TEMPO_FASE`, `FICHAS_POR_PARTIDA`, `INVERTER_VOLANTE`, `VITRINE` | **valores de fábrica**; o que o operador muda na tela de configurações vale por cima deles |
 | `PRECARREGAR` | `true` = monta tudo na abertura (trocar de cenário/veículo fica instantâneo) |
-| `PERFIL_PC` | `true` = no Windows enxerga mais longe e mostra mais detalhes; no APK fica sempre o perfil da Mali-450 |
+| `PERFIL_PC` | `true` = no Windows enxerga mais longe e mostra mais detalhes |
+| `PERFIL_AQUARIO` / `ALCANCE_AQUARIO` | TV box padrão (Aquário, Mali-G31): enxerga 25% mais longe que a Mali-450. Caixas antigas (Mali-400/450) entram sozinhas no perfil leve |
+| `QUIOSQUE` | valor de fábrica da opção QUIOSQUE (o jogo como tela inicial da TV box) |
+| `ESCALA_3D_MIN` | `1.0` = o cenário 3D **nunca** perde resolução (sempre 1080p cheio, nada pixelado) |
 | `TELA_CHEIA` / `ESCONDER_MOUSE` | Windows em tela cheia / sem a setinha do mouse |
 | `SUAVIZAR` | anti-serrilhado MSAA 4x (ligado; na Mali-450 custa quase nada). Se a imagem falhar na sua caixa, ponha `false` |
 | `NITIDEZ_TOTAL` | `true` = desenha na resolução da TV; `false` = 720p esticado (mais leve) |
@@ -114,18 +117,19 @@ Para o APK, instale o Android SDK e um JDK e aponte em *Editor → Configuraçõ
 | `VOLUME_MUSICA` / `VOLUME_MOTOR` / `VOLUME_AMBIENTE` | volumes em dB |
 | `BICHOS` | pássaros, baleias, dragões e outros bichos animados |
 
-## Duas versões: PC e TV Box
+## PC e TV Box (padrão: Aquário)
 - **PC (Windows, `.exe`)**: perfil alto. Enxerga cerca de 60% mais longe, mostra os enfeites de mais longe e usa anti-serrilhado 4x.
-- **TV Box (`.apk`, Mali-450)**: perfil leve, o mesmo jogo com a distância de visão e os detalhes na medida da GPU.
+- **TV Box Aquário STV-3000 Plus (`.apk`)**: perfil padrão. Amlogic S905W2 (4 núcleos A35), GPU **Mali-G31**, 2 GB, Android 11: cenário 3D sempre em **1080p cheio**, anti-serrilhado 4x e **25% mais distância de visão** que a Mali-450 (no Sky Kids os itens do céu aparecem de mais longe e a névoa começa mais longe).
+- **TV Box antiga (Mali-450/400)**: o mesmo APK percebe a placa e entra sozinho no perfil leve.
 
-O mesmo projeto gera as duas: o jogo vê sozinho onde está rodando (`PERFIL_PC`).
+O mesmo projeto gera tudo: o jogo vê sozinho onde está rodando. A tela do operador mostra o **perfil** e a **placa de vídeo** em uso.
 
-Como o jogo poupa a GPU: sem sombras em tempo real, luz por vértice, cenário fundido em blocos de 100 m (1 desenho por bloco), bichos parados que se mexem pela placa de vídeo (sem custo para o processador), peças longe da pista com menos polígonos, efeitos animados só nas coisas que chamam atenção (moedas, portais, nuvem de raio) e o veículo/piloto caprichados. Tudo é montado na abertura, então a partida não para para carregar. Moedas e enfeites da pista são criados aos poucos, à frente do jogador, e o que ficou para trás é desmontado em pedacinhos a cada quadro, então trocar de cenário ou recomeçar não dá engasgo. Os rivais longe usam versões mais leves do veículo e o mais próximo usa a completa. **Regulador de quadros**: se o jogo não acompanhar a taxa da tela por alguns segundos, ele alivia em degraus, um por vez (perfil PC → sem anti-serrilhado → cenário 3D em 720p → menos distância de visão), e para no primeiro degrau que resolver.
+Como o jogo poupa a GPU: sem sombras em tempo real, luz por vértice, cenário fundido em blocos de 100 m (1 desenho por bloco), bichos parados que se mexem pela placa de vídeo (sem custo para o processador), peças longe da pista com menos polígonos, efeitos animados só nas coisas que chamam atenção (moedas, portais, nuvem de raio) e o veículo/piloto caprichados. Tudo é montado na abertura, então a partida não para para carregar. Moedas e enfeites da pista são criados aos poucos, à frente do jogador, e o que ficou para trás é desmontado em pedacinhos a cada quadro, então trocar de cenário ou recomeçar não dá engasgo. Os rivais longe usam versões mais leves do veículo e o mais próximo usa a completa. **Regulador de quadros**: se o jogo não acompanhar a taxa da tela por alguns segundos, ele alivia em degraus, um por vez, e para no primeiro que resolver: perfil PC/Aquário → enfeites pequenos mais perto → menos distância de visão → anti-serrilhado desligado (último). **A resolução nunca baixa: cenário 3D, placar, textos, logo e menus ficam sempre na resolução cheia da TV (1080p), nada pixelado.** A tela do operador mostra a resolução, o perfil, a placa de vídeo, os quadros por segundo e o degrau de economia. Se a imagem da TV box estiver em 720p, ponha a saída de vídeo do aparelho em 1080p (a tela do operador avisa).
 
 ## Estado dos testes
 - Testado no Godot 3.6 em PC Linux com renderizador por software: abertura, vitrine, escolhas, os 5 mundos jogados por um piloto automático de teste, coleta e efeitos, a festa de chegada, a tela final e a tela de configurações (entrar segurando o botão, mudar valores, salvar e sair), sem erro de script.
-- Exportação testada: o `.exe` e os `.apk` foram gerados e verificados (assinatura e manifesto). **O .exe não foi executado em Windows e o .apk não foi instalado em aparelho.**
-- **Ainda não foi testado em uma TV Box Mali-450 real**, nem com o Pico e o moedeiro de verdade (o programa do Pico em `montagem/pico` não foi rodado numa placa), e os sons foram gerados por síntese e **não foram ouvidos**: faça esses testes antes de vender e ajuste as constantes acima se precisar.
+- Exportação testada: o `.exe` e o `.apk` foram gerados e verificados (assinatura, manifesto e plugin do quiosque). **Esta versão do .exe não foi executada em Windows e este .apk ainda não foi instalado em aparelho** (a versão anterior rodou lisa na Aquário, segundo o dono).
+- **O dono testou na TV Box Aquário e rodou liso.** O APK único com o quiosque nas configurações **ainda não foi instalado em aparelho** (foi verificado: assinatura, manifesto e plugin dentro do APK). **Ainda não foi testado** nem com o Pico e o moedeiro de verdade (o programa do Pico em `montagem/pico` não foi rodado numa placa), e os sons foram gerados por síntese e **não foram ouvidos**: faça esses testes antes de vender e ajuste as constantes acima se precisar.
 
 ## Créditos
 Feito com o motor **Godot Engine 3.6** (licença MIT, © 2007-2014 Juan Linietsky, Ariel Manzur; © 2014-presente colaboradores do Godot Engine). A abertura do Godot foi trocada pela da Lazer & Sport (logo na cor do jogo, no mesmo lugar da abertura do jogo); o aviso de licença do motor e dos componentes dele fica no arquivo `LICENCAS.txt`, que deve acompanhar o jogo. Fonte do jogo sob licença SIL Open Font License (Google Fonts). Trilha, ambientes e efeitos: composição original gerada por síntese. Logo: Lazer & Sport.
