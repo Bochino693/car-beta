@@ -34,7 +34,7 @@ Duas opções de placa, o mesmo jogo serve para as duas: **Raspberry Pi Pico** (
 | PC817 pino 2 (cátodo) | fio **COIN** do moedeiro |
 | Moedeiro DC +12 V / GND | fonte 12 V (+12 V / GND) |
 
-O optoacoplador separa os 12 V do moedeiro do Pico (o Pico só aguenta 3,3 V). Sem moedeiro, deixe essa parte de fora: o jogo vem no **modo LIVRE**.
+O optoacoplador separa os 12 V do moedeiro do Pico (o Pico só aguenta 3,3 V). Sem moedeiro, deixe essa parte de fora: o jogo vem no **modo LIVRE**. No modo LIVRE a ficha é ignorada; no modo COM FICHA cada ficha entra com som e efeito próprios do jogo.
 
 ## Programa do Pico (CircuitPython)
 1. Instale o **CircuitPython** no Pico (segure BOOTSEL, ligue o USB e arraste o arquivo `.uf2` do site circuitpython.org).

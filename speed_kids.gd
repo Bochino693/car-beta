@@ -21,6 +21,7 @@ const UI_OUTLINE := Color(0.06, 0.06, 0.08)
 const UI_RADIUS := 10
 const UI_STRIPE := 0
 const UI_LAYOUT := 0      # desenho das telas deste jogo (menu, placar, resultado)
+const CRED_Y := 150.0       # altura do contador que aparece quando entra uma ficha (fora do menu)
 const COIN_KIND := 0       # o que se coleta neste jogo: 0 moeda, 1 cristal, 2 estrela, 3 perola
 const COIN_NAME := "moedas"
 const CARD_H := 124
@@ -1625,6 +1626,288 @@ class CoinIcon extends Control:
 				_star(c, r * 0.6, Color(1.0, 0.95, 0.55))
 
 
+# Ficha entrando (modo COM FICHA): a moeda do jogo cai no contador de creditos com uma festinha
+# diferente em cada jogo. Tudo desenhado em 2D; parado fica escondido e sem _process.
+class CreditFx extends Control:
+	signal chegou
+	var kind := 0
+	var font: Font
+	var t := -1.0                 # tempo desde a ultima ficha (-1 = parado)
+	var land := 0.42              # quando a moeda chega no contador
+	var dur := 2.6                # quanto tempo o contador fica na tela
+	var dst := Vector2(960, 80)
+	var src := Vector2()
+	var pill := true              # contador proprio (fora do menu, que ja tem o seu)
+	var meia := 60.0              # meia largura do contador (o +1 sobe ao lado dele)
+	var n := 0
+	var n_new := 0
+	var pop := 0.0
+	var ring := -1.0
+	var plus := -1.0
+	var parts := []               # [pos, vel, vida, vida_max, tam, rot, rotv, cor, tipo, extra]
+	var coin: Control
+	var mini: Control
+	var sb: StyleBoxFlat
+	var acc := Color.white
+
+	func setup(k: int, f: Font, c1: Control, c2: Control) -> void:
+		kind = k
+		font = f
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		coin = c1
+		mini = c2
+		for c in [coin, mini]:
+			c.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			c.visible = false
+			add_child(c)
+		sb = StyleBoxFlat.new()
+		var bg: Color = [Color(0.72, 0.04, 0.08), Color(0.16, 0.05, 0.3), Color(0.05, 0.2, 0.55), Color(0.02, 0.27, 0.36)][kind]
+		acc = [Color(1, 1, 1), Color(0.3, 1.0, 1.0), Color(1.0, 0.84, 0.2), Color(1.0, 0.8, 0.25)][kind]
+		sb.bg_color = Color(bg.r, bg.g, bg.b, 0.92)
+		sb.border_color = acc
+		sb.set_border_width_all(4)
+		sb.set_corner_radius_all(36)
+		sb.anti_aliasing = true
+		sb.shadow_color = Color(0, 0, 0, 0.35)
+		sb.shadow_size = 6
+		visible = false
+		set_process(false)
+
+	func ficha(total: int) -> void:
+		n_new = total
+		if t < 0.0:
+			n = total - 1
+		if t < 0.0 or t >= land:      # moeda nova caindo (as fagulhas da anterior continuam)
+			t = 0.0
+			src = Vector2(dst.x - 170.0, -140.0)
+			land = clamp(0.3 + (dst.y + 140.0) / 2400.0, 0.42, 0.75)
+			dur = land + 2.2
+		visible = true
+		set_process(true)
+
+	func _rnd(a: float, b: float) -> float:
+		return a + randf() * (b - a)
+
+	func _add(p: Vector2, v: Vector2, life: float, sz: float, col: Color, tp: int, ex = null) -> void:
+		if parts.size() >= 96:
+			parts.pop_front()
+		parts.append([p, v, 0.0, life, sz, _rnd(0.0, TAU), _rnd(-9.0, 9.0), col, tp, ex])
+
+	func _burst() -> void:
+		var c := dst
+		match kind:
+			0:      # largada: quadradinhos quadriculados + riscos de velocidade
+				for i in 24:
+					var a := _rnd(0.0, TAU)
+					var col: Color = [Color(1, 1, 1), Color(0.08, 0.08, 0.1), Color(0.95, 0.1, 0.12)][i % 3]
+					_add(c, Vector2(cos(a), sin(a) * 0.8 - 0.35) * _rnd(300.0, 600.0), _rnd(0.85, 1.15), _rnd(10.0, 16.0), col, 0)
+				for i in 12:
+					var a2: float = i * TAU / 12.0 + _rnd(-0.12, 0.12)
+					_add(c, Vector2(cos(a2), sin(a2)), _rnd(0.3, 0.42), _rnd(4.0, 6.0), Color(1, 1, 1) if i % 2 == 0 else Color(1.0, 0.2, 0.2), 1)
+			1:      # neon: raios eletricos + lascas de cristal
+				for i in 7:
+					var a3: float = i * TAU / 7.0 + _rnd(-0.2, 0.2)
+					var zz := []
+					for k in 6:
+						zz.append(_rnd(-16.0, 16.0))
+					_add(c, Vector2(cos(a3), sin(a3)), _rnd(0.38, 0.5), _rnd(150.0, 230.0), Color(0.3, 1.0, 1.0) if i % 2 == 0 else Color(1.0, 0.35, 0.95), 2, zz)
+				for i in 18:
+					var a4 := _rnd(0.0, TAU)
+					_add(c, Vector2(cos(a4), sin(a4)) * _rnd(300.0, 680.0), _rnd(0.7, 1.0), _rnd(8.0, 14.0), Color(0.35, 1.0, 1.0).linear_interpolate(Color(0.8, 0.5, 1.0), randf()), 3)
+			2:      # ceu: estrelas em redemoinho colorido + brilhinhos
+				for i in 18:
+					_add(c, Vector2(i * TAU / 18.0, _rnd(220.0, 320.0)), _rnd(1.0, 1.25), _rnd(11.0, 19.0), Color.from_hsv(float(i) / 18.0, 0.6, 1.0), 4)
+				for i in 10:
+					var a5 := _rnd(0.0, TAU)
+					_add(c + Vector2(cos(a5), sin(a5)) * _rnd(60.0, 230.0), Vector2(_rnd(0.0, 0.35), 0), 0.55, _rnd(14.0, 24.0), Color(1.0, 0.97, 0.75), 5)
+			_:      # mar: respingos com gravidade + bolhas subindo + espuma
+				for i in 24:
+					var a6 := _rnd(-PI * 0.92, -PI * 0.08)
+					_add(c, Vector2(cos(a6), sin(a6)) * _rnd(360.0, 720.0), _rnd(0.9, 1.2), _rnd(6.0, 11.0), Color(0.55, 0.9, 1.0).linear_interpolate(Color(1, 1, 1), randf() * 0.5), 6)
+				for i in 10:
+					_add(c + Vector2(_rnd(-90.0, 90.0), _rnd(-10.0, 30.0)), Vector2(0, _rnd(-230.0, -120.0)), _rnd(1.0, 1.4), _rnd(8.0, 16.0), Color(1, 1, 1, 0.9), 7, _rnd(0.0, TAU))
+		ring = 0.0
+		plus = 0.0
+		pop = 1.0
+
+	func _process(dt: float) -> void:
+		dt = min(dt, 0.05)
+		var t0 := t
+		t += dt
+		if t0 < land and t >= land:
+			n = n_new
+			_burst()
+			emit_signal("chegou")
+		if ring >= 0.0:
+			ring += dt
+			if ring > 0.6:
+				ring = -1.0
+		if plus >= 0.0:
+			plus += dt
+			if plus > 0.9:
+				plus = -1.0
+		pop = max(0.0, pop - dt * 3.2)
+		var i := 0
+		while i < parts.size():
+			var q: Array = parts[i]
+			q[2] += dt
+			if q[2] >= q[3]:
+				parts.remove(i)
+				continue
+			match q[8]:
+				0, 6:
+					var vv: Vector2 = q[1]
+					vv.y += (1100.0 if q[8] == 0 else 1500.0) * dt
+					q[1] = vv
+					q[0] += vv * dt
+				3:
+					q[1] *= pow(0.06, dt)
+					q[0] += q[1] * dt
+				7:
+					q[0] += q[1] * dt
+			q[5] += q[6] * dt
+			i += 1
+		# moeda caindo (gira de lado; a estrela gira de frente)
+		if t < land:
+			var u: float = t / land
+			var p := Vector2(lerp(src.x, dst.x, u), lerp(src.y, dst.y, u * u))
+			var s: float = lerp(1.0, 0.55, u)
+			coin.visible = true
+			coin.rect_position = p - coin.rect_size * 0.5
+			if kind == 2:
+				coin.rect_scale = Vector2(s, s)
+				coin.rect_rotation = t * 900.0
+			else:
+				coin.rect_scale = Vector2(max(0.14, abs(cos(t * 17.0))) * s, s)
+				coin.rect_rotation = 0.0
+		else:
+			coin.visible = false
+		var a := _pill_a()
+		mini.visible = pill and a > 0.0
+		if mini.visible:
+			var sc: float = (1.0 + 0.28 * sin(pop * PI)) * (0.6 + 0.4 * min(1.0, t / 0.18))
+			var w := _pill_w()
+			mini.rect_pivot_offset = mini.rect_size * 0.5
+			mini.rect_scale = Vector2(sc, sc)
+			mini.rect_position = dst + Vector2(-w * 0.5 + 44.0, 0.0) * sc - mini.rect_size * 0.5
+			mini.modulate.a = a
+		if t > dur and parts.empty() and ring < 0.0:
+			t = -1.0
+			coin.visible = false
+			mini.visible = false
+			visible = false
+			set_process(false)
+		update()
+
+	func _pill_a() -> float:
+		if t < 0.0:
+			return 0.0
+		return clamp(t / 0.15, 0.0, 1.0) * clamp((dur - t) / 0.4, 0.0, 1.0)
+
+	func _pill_w() -> float:
+		var tw: float = font.get_string_size("x%d" % n).x if font else 60.0
+		return 52.0 + tw + 46.0
+
+	func _star(c: Vector2, r: float, rot: float, col: Color) -> void:
+		var pts := PoolVector2Array()
+		for k in 10:
+			var a: float = rot - PI / 2.0 + k * PI / 5.0
+			pts.append(c + Vector2(cos(a), sin(a)) * (r if k % 2 == 0 else r * 0.45))
+		draw_colored_polygon(pts, col)
+
+	func _draw() -> void:
+		var c := dst
+		# brilho e onda de choque na chegada
+		if ring >= 0.0:
+			var u: float = ring / 0.6
+			draw_circle(c, 70.0 + 60.0 * u, Color(acc.r, acc.g, acc.b, 0.28 * (1.0 - u)))
+			var rr: float = 40.0 + 170.0 * sqrt(u)
+			if kind == 3:      # espuma: anel achatado
+				draw_set_transform(c, 0.0, Vector2(1.0, 0.42))
+				draw_arc(Vector2(), rr, 0.0, TAU, 48, Color(1, 1, 1, 0.8 * (1.0 - u)), 6.0 * (1.0 - u) + 1.0, true)
+				draw_set_transform(Vector2(), 0.0, Vector2.ONE)
+			else:
+				draw_arc(c, rr, 0.0, TAU, 48, Color(acc.r, acc.g, acc.b, 0.85 * (1.0 - u)), 7.0 * (1.0 - u) + 1.0, true)
+				if kind == 1:
+					draw_arc(c, rr * 0.7, 0.0, TAU, 40, Color(1.0, 0.35, 0.95, 0.7 * (1.0 - u)), 4.0, true)
+		# contador proprio (fora do menu)
+		var a := _pill_a()
+		if pill and a > 0.0:
+			var sc: float = (1.0 + 0.28 * sin(pop * PI)) * (0.6 + 0.4 * min(1.0, t / 0.18))
+			var w := _pill_w()
+			draw_set_transform(c, 0.0, Vector2(sc, sc))
+			var m := Color(1, 1, 1, a)
+			draw_style_box(sb, Rect2(Vector2(-w * 0.5, -36.0), Vector2(w, 72.0)))
+			if font:
+				var tx := "x%d" % n
+				var ts := font.get_string_size(tx)
+				draw_string(font, Vector2(-w * 0.5 + 80.0, (font.get_ascent() - font.get_descent()) * 0.5), tx, m)
+			draw_set_transform(Vector2(), 0.0, Vector2.ONE)
+		# +1 subindo
+		if plus >= 0.0 and font:
+			var u2: float = plus / 0.9
+			var tp := "+1"
+			var ps := font.get_string_size(tp)
+			draw_string(font, c + Vector2(meia + 22.0, 16.0 - 46.0 * u2), tp, Color(acc.r, acc.g, acc.b, 1.0 - u2 * u2))
+		for q in parts:
+			var u3: float = q[2] / q[3]
+			var col: Color = q[7]
+			var al: float = col.a * (1.0 - u3 * u3)
+			var cc := Color(col.r, col.g, col.b, al)
+			var p: Vector2 = q[0]
+			var s: float = q[4]
+			match q[8]:
+				0:      # quadradinho girando
+					draw_set_transform(p, q[5], Vector2.ONE)
+					draw_rect(Rect2(-s * 0.5, -s * 0.5, s, s), cc)
+					draw_set_transform(Vector2(), 0.0, Vector2.ONE)
+				1:      # risco de velocidade
+					var d: Vector2 = q[1]
+					var r0: float = 50.0 + 360.0 * u3
+					var r1: float = r0 + 90.0 * (1.0 - u3) + 20.0
+					draw_line(c + d * r0, c + d * r1, cc, s, true)
+				2:      # raio eletrico em zigue-zague
+					var d2: Vector2 = q[1]
+					var nn := Vector2(-d2.y, d2.x)
+					var zz: Array = q[9]
+					var ln: float = s * (0.4 + 0.6 * min(1.0, u3 * 4.0))
+					var pts := PoolVector2Array([c + d2 * 40.0])
+					for k in zz.size():
+						var f: float = float(k + 1) / zz.size()
+						pts.append(c + d2 * (40.0 + ln * f) + nn * float(zz[k]) * (1.0 if k < zz.size() - 1 else 0.0))
+					var fl: float = 0.55 + 0.45 * sin(q[2] * 70.0 + q[4])
+					draw_polyline(pts, Color(cc.r, cc.g, cc.b, al * fl * 0.45), 9.0, true)
+					draw_polyline(pts, Color(1, 1, 1, al * fl), 3.0, true)
+				3:      # lasca de cristal
+					var r := s
+					var rot: float = q[5]
+					var pp := PoolVector2Array()
+					for k in 4:
+						var aa: float = rot + k * PI / 2.0
+						pp.append(p + Vector2(cos(aa), sin(aa)) * (r if k % 2 == 0 else r * 0.5))
+					draw_colored_polygon(pp, cc)
+				4:      # estrela em redemoinho
+					var v: Vector2 = q[1]
+					var ang: float = v.x + 2.4 * u3
+					var rad: float = 30.0 + v.y * sqrt(u3)
+					var tw: float = 0.85 + 0.3 * sin(q[2] * 22.0 + v.x * 5.0)
+					_star(c + Vector2(cos(ang), sin(ang)) * rad, s * tw, q[5], cc)
+				5:      # brilhinho em cruz (aparece e some)
+					var k5: float = sin(min(1.0, q[2] / 0.55) * PI)
+					var ln5: float = s * k5
+					var w5 := Color(1, 1, 0.85, k5)
+					draw_line(p - Vector2(ln5, 0), p + Vector2(ln5, 0), w5, 3.0, true)
+					draw_line(p - Vector2(0, ln5), p + Vector2(0, ln5), w5, 3.0, true)
+					draw_circle(p, 3.5 * k5, w5)
+				6:      # gota
+					draw_circle(p, s, cc)
+					draw_circle(p + Vector2(-s * 0.3, -s * 0.3), s * 0.35, Color(1, 1, 1, al))
+				7:      # bolha subindo e balancando
+					var px: float = p.x + sin(q[2] * 6.0 + float(q[9])) * 10.0
+					draw_arc(Vector2(px, p.y), s, 0.0, TAU, 20, Color(1, 1, 1, al * 0.9), 2.5, true)
+					draw_circle(Vector2(px - s * 0.35, p.y - s * 0.35), s * 0.22, Color(1, 1, 1, al))
+
+
 # Icone de cada cenario nos cartoes do menu (ou cadeado, se bloqueado)
 class ThemeIcon extends Control:
 	var kind := 0
@@ -1809,6 +2092,9 @@ var halo_mesh: QuadMesh         # aureola com raios atras de cada moeda (sempre 
 var coin_glint: CPUParticles    # clarao girando quando pega
 var fx_follow: Spatial          # efeitos de coleta andam junto com o veiculo
 var coin_fly := []              # moedinhas 2D que voam ate o placar
+var cred_fx: Control            # festinha da ficha entrando (modo COM FICHA)
+var cred_pop := 0.0
+var cred_alvo_lbl: Control      # o texto de creditos que recebe a moeda (vitrine ou menu)
 var coin_fly_k := 0
 var coin_air := 0               # quantas estao voando (o numero do placar sobe quando chegam)
 var coin_streak := 0            # pegas seguidas sem deixar nenhuma passar
@@ -3003,6 +3289,7 @@ func _make_sounds() -> void:
 		"pedra": [[120.0, 70.0], 0.3, 0.55, "pedra"], "flechada": [[210.0, 190.0], 0.3, 0.45, "flechada"],
 		"guincho": [[300.0, 420.0], 0.5, 0.3, "guincho"], "corrente": [[410.0, 160.0], 0.4, 0.5, "corrente"],
 		"fogos": [[880.0, 1320.0, 1760.0], 0.5, 0.3, "fogos"],
+		"credito": [[988.0, 1319.0, 1568.0, 2093.0], 0.5, 0.4, "credito"],
 	}
 	for k in defs:
 		var p := AudioStreamPlayer.new()
@@ -7143,6 +7430,7 @@ func _make_ui() -> void:
 	ci.kind = COIN_KIND
 	hud_ci = ci
 	_coin_fly_make()
+	_cred_fx_make()
 	coin_lbl = _label(hud, "0", 44, [gold, Color(0.45, 1.0, 1.0), gold, Color(1.0, 0.86, 0.3)][COIN_KIND])
 	coin_lbl.rect_position = Vector2(162, 20)
 	info_lbl = _label(hud, "", [40, 32, 36, 30][UI_LAYOUT])
@@ -8326,7 +8614,10 @@ func _try_start(i: int) -> void:
 func _add_credit() -> void:
 	credits += 1
 	op_coins += 1
-	_play_snd("good")
+	_play_snd("credito")
+	if cred_fx:
+		_cred_alvo()
+		cred_fx.ficha(credits)
 	_save()
 	idle_t = 0.0
 	if demo_on and credits >= fichas_partida:
@@ -8338,6 +8629,66 @@ func _add_credit() -> void:
 		res_need_t = 0.0
 		next_btn.grab_focus()
 	_refresh_menu()
+
+
+# a festinha da ficha: uma camada propria por cima de tudo (escondida quando parada)
+func _cred_fx_make() -> void:
+	var lay := CanvasLayer.new()
+	lay.layer = 6
+	add_child(lay)
+	cred_fx = CreditFx.new()
+	cred_fx.set_anchors_and_margins_preset(Control.PRESET_WIDE)
+	lay.add_child(cred_fx)
+	var c1 := CoinIcon.new()
+	c1.kind = COIN_KIND
+	c1.rect_size = Vector2(112, 112)
+	c1.rect_pivot_offset = Vector2(56, 56)
+	var c2 := CoinIcon.new()
+	c2.kind = COIN_KIND
+	c2.rect_size = Vector2(52, 52)
+	cred_fx.setup(COIN_KIND, _font(46), c1, c2)
+	cred_fx.connect("chegou", self, "_cred_chegou")
+
+
+# para onde a moeda da ficha vai: na vitrine, o "CREDITOS" de baixo; no menu, o do menu;
+# no jogo e no placar, um contador proprio no alto (lugar livre do placar de cada jogo)
+func _cred_alvo() -> void:
+	var vs := get_viewport().get_visible_rect().size
+	var alvo: Control = null
+	if att != null and att_sub != null and att_sub.is_visible_in_tree() and att_sub.text != "":
+		alvo = att_sub
+	elif menu.visible and cred_lbl.is_visible_in_tree():
+		alvo = cred_lbl
+	elif result.visible and state == WIN:      # placar: cai no botao que a ficha libera
+		alvo = next_btn if next_btn.is_visible_in_tree() else (again_btn if again_btn.is_visible_in_tree() else null)
+	cred_alvo_lbl = alvo
+	if alvo:
+		var r := alvo.get_global_rect()
+		cred_fx.pill = false
+		cred_fx.dst = r.position + r.size * 0.5
+		cred_fx.meia = r.size.x * 0.5 * 1.38 + 4.0      # o texto cresce no pulo da chegada
+	else:
+		cred_fx.pill = true
+		cred_fx.dst = Vector2(vs.x * 0.5, CRED_Y)
+		cred_fx.meia = cred_fx._pill_w() * 0.5
+
+
+func _cred_chegou() -> void:
+	cred_pop = 1.0
+	if att != null and att.visible:
+		att_flash = 1.0      # o convite da vitrine pisca junto
+
+
+func _cred_tick(dt: float) -> void:
+	if cred_fx and cred_fx.visible:
+		_cred_alvo()
+	if cred_pop > 0.0:
+		cred_pop = max(0.0, cred_pop - dt * 3.0)
+		var k := Vector2.ONE * (1.0 + 0.35 * sin(cred_pop * PI))
+		for l in [cred_lbl, att_sub, next_btn, again_btn]:
+			if l != null:
+				l.rect_pivot_offset = l.rect_size * 0.5
+				l.rect_scale = k if l == cred_alvo_lbl else Vector2.ONE
 
 
 # ---------------------------------------------------------------- fluxo
@@ -9950,13 +10301,16 @@ func _input(e: InputEvent) -> void:
 		return
 	if VOLANTE_MOUSE and e is InputEventMouseMotion:
 		mouse_steer = clamp(mouse_steer + e.relative.x * 0.006, -1.0, 1.0)
-	# credito: tecla ou botao ligado ao moedeiro / noteiro
+	# credito: tecla ou botao ligado ao moedeiro / noteiro. No modo LIVRE a ficha nao faz nada
+	# (nem som, nem pula a abertura, nem conta como mexer no jogo)
+	if (e is InputEventKey and e.scancode in TECLAS_FICHA) or (e is InputEventJoypadButton and e.button_index in JOY_FICHA):
+		get_tree().set_input_as_handled()
+		if modo_ficha and e.is_pressed() and not e.is_echo():
+			idle_t = 0.0
+			_add_credit()
+		return
 	if e.is_pressed():
 		idle_t = 0.0
-	if modo_ficha and e.is_pressed() and not e.is_echo():
-		if (e is InputEventKey and e.scancode in TECLAS_FICHA) or (e is InputEventJoypadButton and e.button_index in JOY_FICHA):
-			_add_credit()
-			get_tree().set_input_as_handled()
 
 
 func _unhandled_input(e: InputEvent) -> void:
@@ -10029,6 +10383,7 @@ func _process(dt: float) -> void:
 		_trash_tick()
 	_hud_logo_tick()
 	_op_hold_tick(dt)
+	_cred_tick(dt)
 	if op_on:
 		_op_tick(dt)
 	if player and fx_follow:      # efeitos da coleta andam junto com o veiculo

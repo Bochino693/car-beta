@@ -83,7 +83,7 @@ A **Zero Delay** (placa USB de fliperama, a "DragonRise Generic USB Joystick") t
 - Funciona igual no Windows e no Android: o jogo aceita a numeração de botões das duas plataformas (no Android a placa conta os botões a partir de 20).
 - Se a placa tiver chave de modo (analógico/digital), qualquer posição serve. Direção trocada: **INVERTER VOLANTE** nas configurações (ou troque os fios LEFT e RIGHT).
 
-**O padrão é o modo livre**: joga sem ficha. Para máquina com moedeiro, mude **MODO DE JOGO → COM FICHA** nas configurações (e **FICHAS POR PARTIDA**).
+**O padrão é o modo livre**: joga sem ficha. Para máquina com moedeiro, mude **MODO DE JOGO → COM FICHA** nas configurações (e **FICHAS POR PARTIDA**). No modo **LIVRE** a ficha não faz nada (nem som, nem pula a abertura), então o moedeiro pode ficar ligado. No modo **COM FICHA**, cada ficha cai no contador de créditos com uma festinha própria do jogo: som e efeito (na vitrine, no menu, durante a partida e no placar, onde ela acende o botão **Próxima**).
 
 ## Configurações (só o operador)
 - **Entrar**: segure o **botão de serviço** por **2 segundos**. É um botão pequeno **escondido dentro do gabinete**, fora do alcance das crianças: **GP14** na Pico (vira a tecla 9) ou **K11** na Zero Delay. O BOTÃO do jogo não abre as configurações. Com teclado no PC ou na TV Box: segure **9** ou **F9**. Durante uma partida valendo, espere ela acabar.
@@ -94,12 +94,15 @@ A **Zero Delay** (placa USB de fliperama, a "DragonRise Generic USB Joystick") t
 ## Como abrir e exportar no Godot
 1. Abra o Godot **3.6** → *Importar* → escolha o `project.godot` desta pasta → **F5** para jogar.
 2. Todo o jogo está em um único script (`speed_kids.gd`); o `Main.tscn` é só um nó vazio com o script. Imagens, fonte e sons são opcionais (sem o arquivo, o jogo usa uma versão feita por código).
-3. Exportar: *Projeto → Exportar* → perfil **Windows Desktop** ou **Android (TV Box Mali-450)** (ARM 32 + 64 bits, OpenGL ES 2.0, tela cheia imersiva; serve para a Aquário também). Pela linha de comando (o `.apk` pronto da pasta de downloads ainda recebe o plugin do quiosque, que a exportação comum do Godot não coloca):
+3. Exportar: *Projeto → Exportar* → perfil **Windows Desktop** ou **Android (TV Box Mali-450)** (ARM 32 + 64 bits, OpenGL ES 2.0, tela cheia imersiva; serve para a Aquário também). Pela linha de comando:
 
 ```
 godot --no-window --export "Windows Desktop" build/SpeedKids.exe
-godot --no-window --export-debug "Android (TV Box Mali-450)" build/SpeedKids.apk
+godot --no-window --export-debug "Android (TV Box Mali-450)" build/exportado.apk
+python3 quiosque/apk_quiosque.py build/exportado.apk build/SpeedKids.apk --build-tools CAMINHO/build-tools/33.0.2
 ```
+
+O último passo **não cria outra versão**: o APK continua um só. Ele coloca a peça Android que faz a opção **QUIOSQUE** das configurações funcionar, porque a exportação comum do Godot não a coloca. Sem esse passo o jogo roda normal, mas a opção QUIOSQUE fica sem efeito. Assinatura e detalhes estão em [`quiosque/LEIA-ME.md`](quiosque/LEIA-ME.md).
 
 Para o APK, instale o Android SDK e um JDK e aponte em *Editor → Configurações do Editor → Exportar → Android*. Para a versão de loja, crie o **seu keystore de release** (não suba o keystore para o GitHub; o `.gitignore` já barra `*.keystore`).
 
