@@ -59,14 +59,15 @@ O jogo aceita o Pico de dois jeitos (os dois ao mesmo tempo):
 |---|---|---|
 | Eixo X (potenciômetro/encoder do volante) | direção | `EIXO_VOLANTE := 0` |
 | Botões 0 a 7 | **o botão** (turbo / tiro / pulo / confirmar) | `JOY_BOTAO` |
-| Botões 8 a 11 | **ficha**: cada pulso do moedeiro = 1 crédito | `JOY_FICHA` |
+| Botões 8, 9 e 11 | **ficha**: cada pulso do moedeiro = 1 crédito | `JOY_FICHA` |
+| Botão 10 (K11 da Zero Delay) | **botão de serviço**: segurar 2 s abre as configurações | `JOY_CONFIG` |
 
 - `CENTRO_AUTOMATICO := true`: ao ligar, o jogo lê onde o volante está parado e usa como centro (não precisa calibrar).
 - `CURSO_VOLANTE := 0.85`: quanto do giro já vira tudo (menor = mais sensível). `ZONA_MORTA := 0.06`: folga no meio.
 - Se a direção sair trocada: **INVERTER VOLANTE** nas configurações (ou troque as pontas do potenciômetro). Se o seu Pico manda o volante em outro eixo, troque `EIXO_VOLANTE` (1 = Y, 2 = Z...).
 - `VOLANTE_MOUSE := true` se o seu Pico se apresenta como **mouse** (encoder que move o cursor para os lados).
 
-**Pico como teclado**: setas ou A/D = direção; Enter, Espaço, X, Z, Ctrl ou Shift = o botão; **5**, **C**, **F1** ou **5 do teclado numérico** = ficha (`TECLAS_FICHA`).
+**Pico como teclado**: setas ou A/D = direção; Enter, Espaço, X, Z, Ctrl ou Shift = o botão; **5**, **C**, **F1** ou **5 do teclado numérico** = ficha (`TECLAS_FICHA`); **9**, **F9** ou **9 do teclado numérico** segurado 2 s = configurações (`TECLAS_CONFIG`; a Pico manda o 9 pelo botão de serviço no GP14).
 
 ## Controle com a placa Zero Delay (sem programar nada)
 A **Zero Delay** (placa USB de fliperama, a "DragonRise Generic USB Joystick") também serve: liga no USB e o Windows e a TV Box já reconhecem como controle. Desenho das ligações: **`montagem/MONTAGEM_ZERO_DELAY.png`** (detalhes no [MONTAGEM.md](MONTAGEM.md)).
@@ -75,7 +76,8 @@ A **Zero Delay** (placa USB de fliperama, a "DragonRise Generic USB Joystick") t
 |---|---|
 | Conector do joystick: **LEFT** e **RIGHT** (+ GND) ligados a **2 microswitches** no eixo do volante | direção |
 | **K1** | **o botão** (K1 a K8 servem) |
-| **K12** (pelo optoacoplador PC817) | **ficha** (K9 a K12 servem) |
+| **K12** (pelo optoacoplador PC817) | **ficha** (K9, K10 e K12 servem) |
+| **K11** (botão escondido no gabinete) | **botão de serviço**: segure 2 s para abrir as configurações |
 
 - A Zero Delay não tem entrada para potenciômetro: o volante dela é **digital** (esquerda / meio / direita). O jogo percebe isso sozinho e **vira aos poucos enquanto a criança segura** (um toque vira só um pouco; segurando ~0,4 s vira tudo; soltou, volta para o meio). `RAMPA_DIGITAL` ajusta esse tempo; `VOLANTE_DIGITAL` força digital (1) ou analógico (2) se precisar.
 - Funciona igual no Windows e no Android: o jogo aceita a numeração de botões das duas plataformas (no Android a placa conta os botões a partir de 20).
@@ -84,7 +86,7 @@ A **Zero Delay** (placa USB de fliperama, a "DragonRise Generic USB Joystick") t
 **O padrão é o modo livre**: joga sem ficha. Para máquina com moedeiro, mude **MODO DE JOGO → COM FICHA** nas configurações (e **FICHAS POR PARTIDA**).
 
 ## Configurações (só o operador)
-- **Entrar**: segure o **BOTÃO por 4 segundos na abertura** (tela com o logo da Lazer & Sport, logo depois de ligar). Aparece "CONTINUE SEGURANDO" e depois "JÁ VAI ABRIR". Com teclado: **F2**; no controle remoto da TV Box: tecla **MENU**.
+- **Entrar**: segure o **botão de serviço** por **2 segundos**. É um botão pequeno **escondido dentro do gabinete**, fora do alcance das crianças: **GP14** na Pico (vira a tecla 9) ou **K11** na Zero Delay. O BOTÃO do jogo não abre as configurações. Com teclado no PC ou na TV Box: segure **9** ou **F9**. Durante uma partida valendo, espere ela acabar.
 - **Usar**: volante para os lados muda o valor; o **BOTÃO** vai para o próximo item; no último item, **SALVAR E SAIR**, o botão salva e volta para o jogo. (Teclado: setas, Enter; Esc salva e sai.)
 - **Itens**: tempo da partida (1 a 5 min), modo de jogo (LIVRE / COM FICHA), fichas por partida, volume, música, inverter volante, vitrine (o jogo jogando sozinho na espera), **quiosque** (o jogo vira a tela inicial da TV box), **teste do volante** (a bolinha anda junto com o volante), **contador** de partidas e fichas (segure o volante virado 1,5 s para zerar) e **padrão de fábrica** (idem).
 - Fica salvo na TV Box/PC e vale nas próximas vezes. Se ninguém mexer por 2 minutos, a tela salva e fecha sozinha.
@@ -127,7 +129,7 @@ O mesmo projeto gera tudo: o jogo vê sozinho onde está rodando. A tela do oper
 Como o jogo poupa a GPU: sem sombras em tempo real, luz por vértice, cenário fundido em blocos de 100 m (1 desenho por bloco), bichos parados que se mexem pela placa de vídeo (sem custo para o processador), peças longe da pista com menos polígonos, efeitos animados só nas coisas que chamam atenção (moedas, portais, nuvem de raio) e o veículo/piloto caprichados. Tudo é montado na abertura, então a partida não para para carregar. Moedas e enfeites da pista são criados aos poucos, à frente do jogador, e o que ficou para trás é desmontado em pedacinhos a cada quadro, então trocar de cenário ou recomeçar não dá engasgo. Os rivais longe usam versões mais leves do veículo e o mais próximo usa a completa. **Regulador de quadros**: se o jogo não acompanhar a taxa da tela por alguns segundos, ele alivia em degraus, um por vez, e para no primeiro que resolver: perfil PC/Aquário → enfeites pequenos mais perto → menos distância de visão → anti-serrilhado desligado (último). **A resolução nunca baixa: cenário 3D, placar, textos, logo e menus ficam sempre na resolução cheia da TV (1080p), nada pixelado.** A tela do operador mostra a resolução, o perfil, a placa de vídeo, os quadros por segundo e o degrau de economia. Se a imagem da TV box estiver em 720p, ponha a saída de vídeo do aparelho em 1080p (a tela do operador avisa).
 
 ## Estado dos testes
-- Testado no Godot 3.6 em PC Linux com renderizador por software: abertura, vitrine, escolhas, os 5 mundos jogados por um piloto automático de teste, coleta e efeitos, a festa de chegada, a tela final e a tela de configurações (entrar segurando o botão, mudar valores, salvar e sair), sem erro de script.
+- Testado no Godot 3.6 em PC Linux com renderizador por software: abertura, vitrine, escolhas, os 5 mundos jogados por um piloto automático de teste, coleta e efeitos, a festa de chegada, a tela final e a tela de configurações (entrar pelo botão de serviço / tecla 9, mudar valores, salvar e sair), sem erro de script.
 - Exportação testada: o `.exe` e o `.apk` foram gerados e verificados (assinatura, manifesto e plugin do quiosque). **Esta versão do .exe não foi executada em Windows e este .apk ainda não foi instalado em aparelho** (a versão anterior rodou lisa na Aquário, segundo o dono).
 - **O dono testou na TV Box Aquário e rodou liso.** O APK único com o quiosque nas configurações **ainda não foi instalado em aparelho** (foi verificado: assinatura, manifesto e plugin dentro do APK). **Ainda não foi testado** nem com o Pico e o moedeiro de verdade (o programa do Pico em `montagem/pico` não foi rodado numa placa), e os sons foram gerados por síntese e **não foram ouvidos**: faça esses testes antes de vender e ajuste as constantes acima se precisar.
 

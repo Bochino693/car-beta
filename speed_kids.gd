@@ -1057,7 +1057,10 @@ const MARCA := "LAZER & SPORT"   # nome que aparece na abertura e no menu
 const MODO_FICHA := false          # false = jogo livre (padrao); true = so joga com credito (maquina com moedeiro/ficheiro)
 const TEMPO_ESCOLHA := 10.0        # segundos para escolher; depois o jogo confirma sozinho
 const TECLAS_FICHA := [KEY_5, KEY_C, KEY_KP_5, KEY_F1]   # teclas que o moedeiro/noteiro aciona (Pico como teclado)
-const JOY_FICHA := [8, 9, 10, 11, 28, 29, 30, 31]  # botoes ligados ao moedeiro: cada pulso = 1 credito (Zero Delay: K9 a K12; no Android a placa conta a partir de 20)
+const JOY_FICHA := [8, 9, 11, 28, 29, 31]  # botoes ligados ao moedeiro: cada pulso = 1 credito (Zero Delay: K9, K10 e K12; no Android a placa conta a partir de 20)
+const TECLAS_CONFIG := [KEY_9, KEY_KP_9, KEY_F9]   # botao de servico (escondido no gabinete): segurar abre as CONFIGURACOES. A Pico manda a tecla 9 (GP14)
+const JOY_CONFIG := [10, 30]       # Zero Delay: K11 = botao de servico (no Android 30)
+const CONFIG_SEGURAR := 2.0        # segundos segurando o botao de servico para abrir as configuracoes
 const FICHAS_POR_PARTIDA := 1      # creditos gastos em cada partida
 const VITRINE := true              # tela parada de fliperama: o jogo joga sozinho ate apertarem o botao (ou porem ficha)
 const QUIOSQUE := true             # TV box: o jogo pode ser a tela inicial (abre sozinho ao ligar) e o Voltar nao fecha. Liga/desliga nas configuracoes
@@ -1108,7 +1111,7 @@ const COLOR_PRICES := [0, 40, 80, 140, 220, 320]
 
 # ---- ajustes do operador (tela secreta de CONFIGURACOES). Comecam com os valores de fabrica acima;
 # o que for mudado na tela fica salvo no arquivo do jogo e vale nas proximas vezes.
-# Entrar: segurar o BOTAO 4 segundos na abertura (logo), ou F2 / tecla MENU do controle remoto.
+# Entrar: segurar 2 s o botao de servico (escondido no gabinete; tecla 9 ou F9, ou K11 da Zero Delay).
 var modo_ficha: bool = MODO_FICHA
 var tempo_fase: float = TEMPO_FASE
 var fichas_partida: int = FICHAS_POR_PARTIDA
@@ -1127,8 +1130,8 @@ var op_on := false
 var op_want := false          # pediu na abertura: abre assim que tudo estiver pronto
 var op_i := 0
 var op_idle := 0.0
-var op_hold := 0.0            # botao segurado (abertura)
-var op_hold_ok := false
+var op_hold := 0.0            # tempo segurando o botao de servico (segundos de relogio)
+var op_hold_ms := -1          # quando comecou a segurar (-1 = solto)
 var op_latch := 0
 var op_rep := 0.0
 var op_act := 0.0             # volante segurado nos itens de "zerar"/"restaurar"
@@ -2727,32 +2730,42 @@ func _btn_down() -> bool:
 	return false
 
 
-# segurar o botao na abertura (logo) abre as configuracoes quando tudo estiver pronto
+# segurar o botao de servico (tecla 9 / F9 / K11) abre as configuracoes; na abertura, abre quando tudo estiver pronto
+func _cfg_down() -> bool:
+	for k in TECLAS_CONFIG:
+		if Input.is_key_pressed(k):
+			return true
+	for j in Input.get_connected_joypads():
+		for b in JOY_CONFIG:
+			if Input.is_joy_button_pressed(j, b):
+				return true
+	return false
+
+
 func _op_hold_tick(dt: float) -> void:
 	if op_want and not op_on and state != SPLASH and state != LOAD and not booting and not building and player != null:
 		op_want = false
 		_op_open()
 	if op_splash_lbl:
-		var show: bool = state == SPLASH and (op_want or op_hold > 1.0)
+		var show: bool = state == SPLASH and op_want
 		op_splash_lbl.visible = show
 		if show:
-			op_splash_lbl.text = "CONFIGURAÇÕES: JÁ VAI ABRIR..." if op_want else "CONTINUE SEGURANDO: CONFIGURAÇÕES"
+			op_splash_lbl.text = "CONFIGURAÇÕES: JÁ VAI ABRIR..."
 			op_splash_lbl.rect_size = op_splash_lbl.get_minimum_size()
 			var vs := get_viewport().get_visible_rect().size
 			op_splash_lbl.rect_position = Vector2((vs.x - op_splash_lbl.rect_size.x) * 0.5, 44.0)      # no alto: nao cobre o logo nem a barra
-	if op_on:
-		return
-	if not _btn_down():
+	if op_on or not _cfg_down():
 		op_hold = 0.0
-		op_hold_ok = false
+		op_hold_ms = -1
 		return
-	if state == SPLASH:
-		op_hold_ok = true
-	if op_hold_ok:
-		op_hold += dt
-		if op_hold >= 4.0 and not op_want:
-			op_want = true
-			_play_snd("good")
+	var agora := OS.get_ticks_msec()
+	if op_hold_ms < 0:
+		op_hold_ms = agora
+	var antes := op_hold
+	op_hold = (agora - op_hold_ms) / 1000.0
+	if op_hold >= CONFIG_SEGURAR and antes < CONFIG_SEGURAR:
+		_play_snd("good")
+		_op_request()
 
 
 func _op_request() -> void:
@@ -2835,7 +2848,7 @@ func _op_input(e: InputEvent) -> void:
 		op_act = 0.0
 		_play_snd("click")
 		return
-	if e is InputEventKey and (e.scancode == KEY_ESCAPE or e.scancode == KEY_F2 or e.scancode == KEY_MENU):
+	if e is InputEventKey and e.scancode == KEY_ESCAPE:
 		_op_close()
 		return
 	if e.is_action("ui_accept") or (e is InputEventKey and e.scancode in TECLAS_BOTAO) \
@@ -9935,10 +9948,6 @@ func _input(e: InputEvent) -> void:
 		_op_input(e)
 		get_tree().set_input_as_handled()
 		return
-	if e is InputEventKey and e.pressed and not e.echo and (e.scancode == KEY_F2 or e.scancode == KEY_MENU):
-		_op_request()
-		get_tree().set_input_as_handled()
-		return
 	if VOLANTE_MOUSE and e is InputEventMouseMotion:
 		mouse_steer = clamp(mouse_steer + e.relative.x * 0.006, -1.0, 1.0)
 	# credito: tecla ou botao ligado ao moedeiro / noteiro
@@ -9953,7 +9962,6 @@ func _input(e: InputEvent) -> void:
 func _unhandled_input(e: InputEvent) -> void:
 	if state == SPLASH:
 		if e.is_pressed():
-			op_hold_ok = true      # segurando o botao desde a abertura: conta para abrir as configuracoes
 			_end_splash()
 		return
 	if demo_on:      # vitrine: o botao (ou um toque na tela) chama para jogar
